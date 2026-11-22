@@ -68,8 +68,8 @@
                 </div>
 
                 <!-- Video Viewfinder Container -->
-                <div id="liveCameraContainer" class="relative rounded-xl overflow-hidden bg-slate-900 h-52 sm:h-60 flex items-center justify-center border border-gray-200 shadow-inner">
-                    <video id="videoPresensiLive" autoplay playsinline muted class="w-full h-full object-cover transform -scale-x-100"></video>
+                <div id="liveCameraContainer" style="background-color: #0f172a;" class="relative rounded-xl overflow-hidden bg-slate-900 h-52 sm:h-60 flex items-center justify-center border border-gray-200 shadow-inner">
+                    <video id="videoPresensiLive" autoplay playsinline muted style="background-color: #0f172a;" class="w-full h-full object-cover transform -scale-x-100"></video>
                     
                     <!-- Panduan Bingkai Wajah -->
                     <div id="faceGuideFrame" class="pointer-events-none absolute inset-x-10 inset-y-4 sm:inset-x-20 sm:inset-y-5 border-2 border-dashed border-sky-400/70 rounded-2xl flex flex-col items-center justify-between p-2">

@@ -44,29 +44,65 @@
         if (modal) modal.classList.add('hidden');
     }
 
+    let cameraInitTimeout = null;
+
     async function startLiveCamera() {
         const video = document.getElementById('videoPresensiLive');
         if (!video) return;
 
         stopLiveCamera();
 
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            console.warn('getUserMedia tidak didukung di browser ini.');
-            showCameraFallbackNotice('Browser tidak mendukung live camera. Silakan gunakan kamera bawaan / galeri.');
+        const statusText = document.getElementById('fotoStatusText');
+
+        // 1. Cek Protokol Keamanan (WebRTC wajib HTTPS di hosting)
+        if (typeof window.isSecureContext !== 'undefined' && !window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+            showCameraFallbackNotice('Kamera live membutuhkan HTTPS (SSL). Silakan klik "Gunakan Kamera Bawaan / Galeri" di bawah.');
             return;
         }
 
+        // 2. Cek Dukungan Browser
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            console.warn('getUserMedia tidak didukung di browser ini.');
+            showCameraFallbackNotice('Browser tidak mendukung live stream. Gunakan tombol kamera bawaan di bawah.');
+            return;
+        }
+
+        // Beri petunjuk jika browser sedang menunggu izin pengguna
+        if (statusText) {
+            statusText.textContent = 'Menyiapkan kamera live... (Izinkan akses kamera di browser jika diminta)';
+            statusText.className = 'text-[11px] font-semibold text-emerald-600';
+        }
+
+        cameraInitTimeout = setTimeout(() => {
+            if (statusText && statusText.textContent.includes('Menyiapkan')) {
+                showCameraFallbackNotice('Menunggu izin kamera... Klik ikon gembok/kamera di browser atau gunakan kamera bawaan.');
+            }
+        }, 3500);
+
         try {
-            const constraints = {
+            // Coba dengan resolusi ideal & facingMode
+            let constraints = {
                 video: {
                     facingMode: currentCameraFacing,
-                    width: { ideal: 1280, max: 1280 },
-                    height: { ideal: 720, max: 720 }
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
                 },
                 audio: false
             };
 
-            liveStream = await navigator.mediaDevices.getUserMedia(constraints);
+            try {
+                liveStream = await navigator.mediaDevices.getUserMedia(constraints);
+            } catch (constraintErr) {
+                console.warn('Gagal dengan constraint ideal, mencoba constraint fallback standar...', constraintErr);
+                // Fallback sederhana jika kamera perangkat tidak mendukung resolusi di atas
+                liveStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: currentCameraFacing },
+                    audio: false
+                });
+            }
+
+            clearTimeout(cameraInitTimeout);
+
             video.srcObject = liveStream;
             await video.play();
 
@@ -76,18 +112,30 @@
                 video.classList.remove('-scale-x-100');
             }
 
-            const statusText = document.getElementById('fotoStatusText');
             if (statusText) {
                 statusText.textContent = 'Kamera aktif (Siap jepret wajah)';
                 statusText.className = 'text-[11px] font-semibold text-emerald-600';
             }
         } catch (err) {
+            clearTimeout(cameraInitTimeout);
             console.warn('Camera access error:', err);
-            showCameraFallbackNotice('Izin kamera ditolak / tidak tersedia. Gunakan kamera bawaan / galeri.');
+            if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+                showCameraFallbackNotice('Akses kamera ditolak browser. Izinkan kamera di pengaturan browser atau gunakan tombol di bawah.');
+            } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+                showCameraFallbackNotice('Kamera tidak ditemukan pada perangkat Anda. Gunakan tombol kamera bawaan di bawah.');
+            } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+                showCameraFallbackNotice('Kamera sedang digunakan aplikasi lain (Zoom/Meet/dll). Tutup aplikasi tersebut atau gunakan tombol di bawah.');
+            } else {
+                showCameraFallbackNotice('Kendala kamera live. Silakan gunakan tombol "Kamera Bawaan / Galeri" di bawah.');
+            }
         }
     }
 
     function stopLiveCamera() {
+        if (cameraInitTimeout) {
+            clearTimeout(cameraInitTimeout);
+            cameraInitTimeout = null;
+        }
         if (liveStream) {
             liveStream.getTracks().forEach(track => track.stop());
             liveStream = null;
