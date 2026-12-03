@@ -193,7 +193,8 @@ Jadwal otomatis yang dijalankan Laravel Scheduler:
 A.8 VERIFIKASI PASCA-UPDATE (WAJIB DICEK)
 --------------------------------------------------------------------------------
 1. Login sebagai Administrator -> buka menu **Pengaturan Sistem**:
-   - Pastikan **Jam Masuk / Pulang** resmi SKPD benar (bukan jam uji coba).
+   - Pastikan **Jam Masuk / Pulang** resmi SKPD untuk ke-4 shift (**Full Day**,
+     **Shift Pagi**, **Shift Siang**, dan **Shift Jumat**) sudah terisi benar.
    - Pastikan **Telepon Kantor**, **Titik Koordinat GPS**, **Radius**,
      **Data Kepala Dinas Penandatangan SP**, dan **Hari Libur Resmi** sesuai.
 2. Buka **Monitoring Absensi** tanggal-tanggal lama & cek **Foto Masuk/Pulang**
