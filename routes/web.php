@@ -115,6 +115,12 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('/pengaturan-sistem/admin', [AdminPengaturanController::class, 'storeAdmin'])->name('pengaturan-sistem.admin.store');
     Route::put('/pengaturan/admin/{id}', [AdminPengaturanController::class, 'updateAdmin'])->name('pengaturan.admin.update');
     Route::put('/pengaturan-sistem/admin/{id}', [AdminPengaturanController::class, 'updateAdmin'])->name('pengaturan-sistem.admin.update');
+    Route::post('/pengaturan/admin/{id}/reset-password', [AdminPengaturanController::class, 'resetAdminPassword'])
+        ->whereNumber('id')
+        ->name('pengaturan.admin.reset-password');
+    Route::post('/pengaturan-sistem/admin/{id}/reset-password', [AdminPengaturanController::class, 'resetAdminPassword'])
+        ->whereNumber('id')
+        ->name('pengaturan-sistem.admin.reset-password');
     Route::delete('/pengaturan-sistem/admin/{id}', [AdminPengaturanController::class, 'destroyAdmin'])->name('pengaturan-sistem.admin.destroy');
     Route::post('/pengaturan-sistem/hari-libur', [AdminPengaturanController::class, 'storeHoliday'])->name('pengaturan.hari-libur.store');
     Route::delete('/pengaturan-sistem/hari-libur/{id}', [AdminPengaturanController::class, 'destroyHoliday'])->name('pengaturan.hari-libur.destroy');

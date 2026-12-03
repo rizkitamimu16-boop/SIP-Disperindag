@@ -2,8 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Mail\AccountCreated;
-use App\Mail\PasswordReset;
 use App\Models\Pegawai;
 use App\Models\PengajuanIzin;
 use App\Models\PengaturanKantor;
@@ -78,20 +76,52 @@ class Fase2SecurityAndAuthTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_new_employee_onboarding_and_password_reset_use_secure_tokens_never_predictable_passwords(): void
+    public function test_new_employee_and_admin_password_resets_use_direct_defaults_without_email(): void
     {
         Mail::fake();
 
-        $admin = User::create([
+        $superAdmin = User::create([
             'nama'     => 'Super Admin',
-            'username' => 'super.sec',
+            'username' => 'admin',
             'email'    => 'super@disperindag.local',
             'password' => Hash::make('AdminPass123!'),
             'peran'    => 'admin',
+            'bidang'   => null,
             'status'   => 'aktif',
         ]);
 
-        $res = $this->actingAs($admin)->post(route('admin.pegawai.store'), [
+        $adminGlobal = User::create([
+            'nama'     => 'Admin Kepegawaian',
+            'username' => 'admin.global',
+            'email'    => 'global@disperindag.local',
+            'password' => Hash::make('GlobalPass123!'),
+            'peran'    => 'admin',
+            'bidang'   => null,
+            'status'   => 'aktif',
+        ]);
+
+        $kabidDagang = User::create([
+            'nama'     => 'Kabid Perdagangan',
+            'username' => 'kabid.dagang',
+            'email'    => 'kabid.dagang@disperindag.local',
+            'password' => Hash::make('KabidPass123!'),
+            'peran'    => 'admin',
+            'bidang'   => 'Perdagangan',
+            'status'   => 'aktif',
+        ]);
+
+        $kabidIndustri = User::create([
+            'nama'     => 'Kabid Perindustrian',
+            'username' => 'kabid.industri',
+            'email'    => 'kabid.industri@disperindag.local',
+            'password' => Hash::make('KabidPass123!'),
+            'peran'    => 'admin',
+            'bidang'   => 'Perindustrian',
+            'status'   => 'aktif',
+        ]);
+
+        // 1. Tambah pegawai baru tanpa mengisi sandi -> langsung default 'pegawai.123' tanpa email
+        $res = $this->actingAs($superAdmin)->post(route('admin.pegawai.store'), [
             'nip'     => '199101012026011001',
             'nama'    => 'Andi Hidayat',
             'bidang'  => 'Perdagangan',
@@ -100,43 +130,75 @@ class Fase2SecurityAndAuthTest extends TestCase
         ]);
 
         $res->assertRedirect(route('admin.pegawai'));
-        $flash = session('success');
-        $this->assertStringNotContainsString('andi.123', strtolower($flash));
+        $this->assertStringContainsString('pegawai.123', (string) session('success'));
 
-        $user = User::where('email', 'andi.hidayat@disperindag.local')->firstOrFail();
-        $this->assertFalse(Hash::check('andi.123', $user->password));
+        $pegawaiUser = User::where('email', 'andi.hidayat@disperindag.local')->firstOrFail();
+        $this->assertTrue(Hash::check('pegawai.123', $pegawaiUser->password));
+        Mail::assertNothingSent();
 
-        $capturedSetupUrl = null;
-        Mail::assertSent(AccountCreated::class, function (AccountCreated $mail) use (&$capturedSetupUrl) {
-            $capturedSetupUrl = $mail->setupUrl;
-            return true;
-        });
-        $this->assertNotNull($capturedSetupUrl);
+        // Ubah sandi pegawai menjadi sandi khusus, lalu uji reset
+        $pegawaiUser->update(['password' => Hash::make('KataSandiBaru99!')]);
 
-        // Ekstrak token & atur kata sandi sekali pakai
-        $token = basename((string) parse_url($capturedSetupUrl, PHP_URL_PATH));
-        $this->get(route('password.setup.form', ['token' => $token, 'email' => $user->email]))
-            ->assertStatus(200);
+        // Kabid bidang berbeda ditolak (403)
+        $this->flushSession();
+        $this->actingAs($kabidIndustri)
+            ->post(route('admin.pegawai.reset-password', $pegawaiUser->pegawai_id))
+            ->assertStatus(403);
+        $pegawaiUser->refresh();
+        $this->assertTrue(Hash::check('KataSandiBaru99!', $pegawaiUser->password));
 
-        $this->post(route('password.setup.submit'), [
-            'token'                 => $token,
-            'email'                 => $user->email,
-            'password'              => 'KataSandiBaru99!',
-            'password_confirmation' => 'KataSandiBaru99!',
-        ])->assertRedirect(route('login'));
+        // Admin atau Kabid sebidang mereset pegawai -> langsung menjadi 'pegawai.123' tanpa email
+        $this->flushSession();
+        $resetPegRes = $this->actingAs($kabidDagang)
+            ->post(route('admin.pegawai.reset-password', $pegawaiUser->pegawai_id));
+        $resetPegRes->assertRedirect(route('admin.pegawai'));
+        $this->assertStringContainsString('pegawai.123', (string) session('success'));
 
-        $user->refresh();
-        $this->assertTrue(Hash::check('KataSandiBaru99!', $user->password));
-        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+        $pegawaiUser->refresh();
+        $this->assertTrue(Hash::check('pegawai.123', $pegawaiUser->password));
+        Mail::assertNothingSent();
 
-        // Reset password oleh Admin menonaktifkan sandi lama & mengirim token
-        $this->actingAs($admin)->post(route('admin.pegawai.reset-password', $user->pegawai_id))
-            ->assertRedirect(route('admin.pegawai'));
+        // 2. Tambah Admin/Kabid baru tanpa sandi -> default 'admin.123', dan Reset Admin/Kabid -> 'admin.123'
+        $this->flushSession();
+        $storeAdmRes = $this->actingAs($superAdmin)->post(route('admin.pengaturan.admin.store'), [
+            'nama'     => 'Kabid Konsumen Baru',
+            'username' => 'kabid.konsumen.baru',
+            'email'    => 'kabid.konsumen@disperindag.local',
+            'bidang'   => 'Perlindungan Konsumen',
+        ]);
+        $storeAdmRes->assertRedirect(route('admin.pengaturan-sistem', ['tab' => 'admin']));
+        $kabidKonsumen = User::where('username', 'kabid.konsumen.baru')->firstOrFail();
+        $this->assertTrue(Hash::check('admin.123', $kabidKonsumen->password));
 
-        $user->refresh();
-        $this->assertFalse(Hash::check('KataSandiBaru99!', $user->password));
-        $this->assertFalse(Hash::check('andi.123', $user->password));
-        Mail::assertSent(PasswordReset::class);
+        // Kabid dilarang mereset akun Admin/Kabid mana pun (403)
+        $this->flushSession();
+        $this->actingAs($kabidDagang)
+            ->post(route('admin.pengaturan-sistem.admin.reset-password', $kabidIndustri->id))
+            ->assertStatus(403);
+
+        // Admin Global non-SuperAdmin dilarang mereset Super Admin (403), namun boleh mereset Kabid -> 'admin.123'
+        $this->flushSession();
+        $this->actingAs($adminGlobal)
+            ->post(route('admin.pengaturan-sistem.admin.reset-password', $superAdmin->id))
+            ->assertStatus(403);
+
+        $this->flushSession();
+        $resetKabidRes = $this->actingAs($adminGlobal)
+            ->post(route('admin.pengaturan-sistem.admin.reset-password', $kabidDagang->id));
+        $resetKabidRes->assertRedirect(route('admin.pengaturan-sistem', ['tab' => 'admin']));
+        $this->assertStringContainsString('admin.123', (string) session('success'));
+        $kabidDagang->refresh();
+        $this->assertTrue(Hash::check('admin.123', $kabidDagang->password));
+
+        // Super Admin dapat mereset Admin Global -> 'admin.123'
+        $this->flushSession();
+        $resetGlobalRes = $this->actingAs($superAdmin)
+            ->post(route('admin.pengaturan-sistem.admin.reset-password', $adminGlobal->id));
+        $resetGlobalRes->assertRedirect(route('admin.pengaturan-sistem', ['tab' => 'admin']));
+        $this->assertStringContainsString('admin.123', (string) session('success'));
+        $adminGlobal->refresh();
+        $this->assertTrue(Hash::check('admin.123', $adminGlobal->password));
+        Mail::assertNothingSent();
     }
 
     public function test_private_media_authorization_and_path_traversal_protection(): void

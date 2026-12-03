@@ -10,9 +10,9 @@ Panduan operasional untuk **Super Administrator** dan **Administrator Kepegawaia
 
 ## 2. Alur Operasional Utama Admin
 1. **Data Pegawai & Jadwal Kerja (`/admin/data-pegawai`):**
-   - Tambah pegawai PPPK baru (sistem otomatis membuat token aktivasi sekali pakai ke email kedinasan).
+   - Tambah pegawai PPPK baru (kata sandi awal default `pegawai.123` bila dikosongkan, tanpa perlu email).
    - Atur jadwal kerja per hari (`Full Day`, `Pagi`, `Siang`, `Jumat`, atau `Tidak Dijadwalkan`) beserta tanggal mulai berlaku dan alasan perubahan pada modal **Atur Jadwal**. Perubahan tercatat permanen di `riwayat_jadwal_pegawai`.
-   - Reset kata sandi pegawai melalui tombol **Reset Sandi** (tautan aktivasi berlaku `60 menit`).
+   - Reset kata sandi pegawai melalui tombol **Reset Sandi** langsung ke default **`pegawai.123`** (dan reset Admin/Kabid di **Pengaturan Sistem → Manajemen Admin** langsung ke default **`admin.123`**).
 2. **Monitoring Absensi (`/admin/monitoring-absensi`):**
    - Pantau kehadiran harian berbasis WITA (`Hadir`, `Terlambat`, `Dinas Luar`, `Izin`, `Cuti`, `Sakit`, `Alpha`, serta indikator `TAP`).
    - Koreksi shift presensi bila terjadi kesalahan jadwal pada hari bersangkutan.

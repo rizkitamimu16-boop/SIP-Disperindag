@@ -146,14 +146,15 @@ tidak bermasalah, lalu pastikan pengaturan berikut sudah sesuai:
   # Kosongkan jika tanpa reverse proxy, atau isi IP reverse proxy tepercaya (mis. 127.0.0.1):
   TRUSTED_PROXIES=
 
-  # Konfigurasi Email SMTP (wajib agar aktivasi pegawai baru & reset sandi terkirim):
-  MAIL_MAILER=smtp
-  MAIL_HOST=smtp.domain-anda.com
-  MAIL_PORT=587
-  MAIL_USERNAME=email-resmi@domain-anda.com
-  MAIL_PASSWORD=password-email-smtp
-  MAIL_FROM_ADDRESS="email-resmi@domain-anda.com"
-  MAIL_FROM_NAME="${APP_NAME}"
+  # Opsional: Konfigurasi Email SMTP bila ingin mengaktifkan notifikasi email
+  MAIL_MAILER=log
+  # MAIL_MAILER=smtp
+  # MAIL_HOST=smtp.domain-anda.com
+  # MAIL_PORT=587
+  # MAIL_USERNAME=email-resmi@domain-anda.com
+  # MAIL_PASSWORD=password-email-smtp
+  # MAIL_FROM_ADDRESS="email-resmi@domain-anda.com"
+  # MAIL_FROM_NAME="${APP_NAME}"
 
 --------------------------------------------------------------------------------
 A.6 JALANKAN MIGRASI SKEMA DATABASE (TANPA MENGHAPUS DATA LAMA)
@@ -248,10 +249,13 @@ BAGIAN B: INSTALASI BARU VIA GIT REPO (SERVER / DATABASE KOSONG)
    - Pasang cron `* * * * * cd /path/ke/project && php artisan schedule:run >> /dev/null 2>&1`.
    - Jalankan `php artisan config:cache && php artisan route:cache && php artisan view:cache`.
 
-5. KEBIJAKAN AKUN, KATA SANDI & REFERENSI DOKUMENTASI:
-   - Demi keamanan operasional, kredensial default tidak dicantumkan di berkas ini.
-   - Akun pegawai baru dan reset kata sandi menggunakan tautan aktivasi sekali pakai
-     (`/password/setup/{token}`, berlaku 60 menit) ke email kedinasan.
+5. KEBIJAKAN AKUN, RESET KATA SANDI & REFERENSI DOKUMENTASI:
+   - Demi keamanan operasional, kredensial akun aktif produksi tidak dicantumkan di berkas ini.
+   - Penambahan pegawai baru maupun reset kata sandi pegawai langsung menggunakan kata
+     sandi default `pegawai.123` (tanpa perlu konfigurasi email/SMTP).
+   - Reset kata sandi Admin & Kepala Bidang (Kabid) di menu Pengaturan Sistem
+     langsung menggunakan kata sandi default `admin.123` (atau isi manual via Edit Admin).
+   - Pegawai & Admin tetap disarankan segera mengganti sandi masing-masing melalui menu Profil.
    - Referensi lengkap tersedia di folder `docs/`:
      * `docs/PANDUAN_INSTALASI_DAN_KONFIGURASI_PRODUKSI.md`
      * `docs/SOP_BACKUP_DAN_RESTORE.md`

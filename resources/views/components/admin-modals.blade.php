@@ -68,9 +68,9 @@
                 </div>
                 <div>
                     <label class="block font-semibold text-sip-secondary mb-1">Kata Sandi Awal (Opsional)</label>
-                    <input type="password" name="password" minlength="8" placeholder="Minimal 8 karakter (atau via link email)"
+                    <input type="password" name="password" minlength="8" placeholder="Kosongkan untuk default: pegawai.123"
                         class="w-full h-10 px-3 border border-sip-subtle rounded-sip-12 bg-sip-surface text-sip-ink placeholder-sip-muted focus:ring-2 focus:ring-sip-primary/25 focus:border-sip-primary outline-none transition">
-                    <span class="text-[10px] text-sip-muted">Jika kosong, tautan aktivasi dikirim ke email</span>
+                    <span class="text-[10px] text-sip-muted">Jika kosong, otomatis diset menjadi: pegawai.123</span>
                 </div>
             </div>
 
@@ -280,7 +280,7 @@
                 </div>
                 <div>
                     <h3 class="text-base font-bold text-sip-ink">Reset Kata Sandi</h3>
-                    <p class="text-[11px] text-sip-muted">Kirim tautan atur ulang sandi sekali pakai</p>
+                    <p class="text-[11px] text-sip-muted">Atur ulang kata sandi ke default (pegawai.123)</p>
                 </div>
             </div>
             <button onclick="closeModal('modalResetSandiPegawai')" class="text-sip-muted hover:text-sip-ink hover:bg-sip-container p-1.5 rounded-sip-8 transition cursor-pointer">
@@ -292,14 +292,14 @@
         
         <div class="mt-4 text-xs text-sip-secondary space-y-3">
             <p>
-                Apakah Anda yakin ingin mengirim permintaan atur ulang kata sandi untuk akun pegawai <strong id="resetPegawaiNama" class="text-sip-ink"></strong>?
+                Apakah Anda yakin ingin mereset kata sandi akun pegawai <strong id="resetPegawaiNama" class="text-sip-ink"></strong>?
             </p>
             <div class="p-3 bg-sip-warning-soft rounded-sip-12 border border-sip-warning-border flex items-start space-x-2">
                 <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <p class="text-sip-warning-text leading-relaxed">
-                    Sistem akan menonaktifkan kata sandi lama dan menghasilkan <strong>tautan aktivasi sekali pakai</strong> (berlaku 60 menit) untuk dikirim ke email kedinasan pegawai.
+                    Kata sandi akun pegawai ini akan direset langsung menjadi default: <strong class="tabular-nums">pegawai.123</strong> (tanpa perlu verifikasi email).
                 </p>
             </div>
         </div>
@@ -528,14 +528,15 @@
             </div>
 
             <div>
-                <label class="block font-semibold text-sip-secondary mb-1">Kata Sandi <span class="text-red-500">*</span></label>
+                <label class="block font-semibold text-sip-secondary mb-1">Kata Sandi Awal (Opsional)</label>
                 <div class="relative">
-                    <input type="password" id="tambahAdminPassword" name="password" minlength="8" autocomplete="new-password" placeholder="Minimal 8 karakter" required
+                    <input type="password" id="tambahAdminPassword" name="password" minlength="8" autocomplete="new-password" placeholder="Kosongkan untuk default: admin.123"
                         class="w-full h-10 pl-3 pr-10 border border-sip-subtle rounded-sip-12 bg-sip-surface text-sip-ink focus:ring-2 focus:ring-sip-primary/25 focus:border-sip-primary outline-none transition">
                     <button type="button" onclick="togglePasswordVisibility('tambahAdminPassword', this)" class="absolute inset-y-0 right-0 px-3 flex items-center text-sip-muted hover:text-sip-ink cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                     </button>
                 </div>
+                <span class="text-[10px] text-sip-muted mt-0.5 block">Kosongkan untuk sandi default admin.123, atau isi minimal 8 karakter.</span>
             </div>
 
             <div class="flex justify-end space-x-2 pt-3 border-t border-sip-subtle">
@@ -820,6 +821,53 @@
     </div>
 </div>
 
+<!-- Modal 6.6: Reset Kata Sandi Administrator / Kabid -->
+<div id="modalResetSandiAdmin" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-sip-surface border border-sip-subtle rounded-sip-16 sm:rounded-sip-20 max-w-sm w-full p-5 sm:p-6 shadow-sip-lg relative animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between pb-3 border-b border-sip-subtle">
+            <div class="flex items-center space-x-2.5">
+                <div class="w-8 h-8 rounded-full bg-sip-warning-soft text-sip-warning-text border border-sip-warning-border flex items-center justify-center font-bold">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-sip-ink">Reset Kata Sandi Admin</h3>
+                    <p class="text-[11px] text-sip-muted">Atur ulang kata sandi ke default (admin.123)</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeModal('modalResetSandiAdmin')" class="text-sip-muted hover:text-sip-ink hover:bg-sip-container p-1.5 rounded-sip-8 transition cursor-pointer">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        <div class="mt-4 text-xs text-sip-secondary space-y-3">
+            <p>
+                Apakah Anda yakin ingin mereset kata sandi akun administrator <strong id="resetAdminNama" class="text-sip-ink"></strong>?
+            </p>
+            <div class="p-3 bg-sip-warning-soft rounded-sip-12 border border-sip-warning-border flex items-start space-x-2">
+                <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <p class="text-sip-warning-text leading-relaxed">
+                    Kata sandi akun Administrator / Kepala Bidang ini akan direset langsung menjadi default: <strong class="tabular-nums">admin.123</strong>.
+                </p>
+            </div>
+        </div>
+
+        <form id="formResetSandiAdmin" method="POST" class="mt-5 flex justify-end space-x-2 pt-3 border-t border-sip-subtle">
+            @csrf
+            <button type="button" onclick="closeModal('modalResetSandiAdmin')"
+                class="px-4 py-2 bg-sip-container text-sip-ink rounded-sip-12 text-xs font-semibold hover:bg-sip-container-secondary transition cursor-pointer">Batal</button>
+            <button type="submit"
+                style="background-color: #d97706; color: #ffffff;"
+                class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-sip-12 text-xs font-bold shadow-sip-sm cursor-pointer">Ya, Reset Sandi</button>
+        </form>
+    </div>
+</div>
+
 <script>
     function togglePasswordVisibility(inputId, btn) {
         const input = document.getElementById(inputId);
@@ -870,6 +918,12 @@
         }
         
         openModal('modalEditAdmin');
+    }
+
+    function openResetAdminModal(id, nama) {
+        document.getElementById('resetAdminNama').textContent = nama;
+        document.getElementById('formResetSandiAdmin').action = `{{ url('admin/pengaturan-sistem/admin') }}/${id}/reset-password`;
+        openModal('modalResetSandiAdmin');
     }
 </script>
 

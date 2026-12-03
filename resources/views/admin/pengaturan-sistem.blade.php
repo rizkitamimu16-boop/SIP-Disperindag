@@ -639,15 +639,24 @@
                                 </div>
                             </td>
                             <td class="py-3.5 px-3 text-center align-middle whitespace-nowrap">
-                                <div class="flex items-center justify-center">
-                                    @if(!auth()->user()->isKabid())
+                                <div class="flex items-center justify-center gap-1.5">
+                                    @php
+                                        $canManageAdm = !auth()->user()->isKabid()
+                                            && (auth()->user()->isSuperAdmin() || (!$adm->isSuperAdmin() && (!empty($adm->bidang) || $adm->id === auth()->id())));
+                                    @endphp
+                                    @if($canManageAdm)
                                     <button type="button" onclick="openEditAdminModal({{ $adm->id }}, '{{ addslashes($adm->username) }}', '{{ addslashes($adm->nama) }}', '{{ addslashes($adm->email) }}', '{{ $adm->status }}', {{ auth()->user()->isSuperAdmin() && $adm->id !== auth()->id() ? 'true' : 'false' }}, '{{ addslashes($adm->bidang ?? '') }}')" class="p-1.5 bg-sip-primary-soft text-sip-primary hover:bg-blue-100 hover:text-sip-primary-hover border border-sip-primary-border rounded-sip-8 transition cursor-pointer" title="Edit Admin">
                                         <svg class="w-4 h-4 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
                                         </svg>
                                     </button>
+                                    <button type="button" onclick="openResetAdminModal({{ $adm->id }}, '{{ addslashes($adm->nama) }}')" class="p-1.5 bg-sip-warning-soft text-sip-warning-text hover:bg-amber-100 border border-sip-warning-border rounded-sip-8 transition cursor-pointer" title="Reset Kata Sandi (admin.123)">
+                                        <svg class="w-4 h-4 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                                        </svg>
+                                    </button>
                                     @else
-                                    <span class="text-xs text-sip-muted italic">Khusus Admin Global</span>
+                                    <span class="text-xs text-sip-muted italic">{{ auth()->user()->isKabid() ? 'Khusus Admin Global' : 'Khusus Super Admin' }}</span>
                                     @endif
                                 </div>
                             </td>
@@ -682,8 +691,15 @@
                         <span class="font-semibold {{ $adm->isKabid() ? 'text-sip-primary-hover' : ($adm->isSuperAdmin() ? 'text-sip-success-text' : 'text-sky-700') }}">
                             {{ $adm->isKabid() ? 'Kabid ' . $adm->bidang : ($adm->isSuperAdmin() ? 'Super Admin' : 'Admin Kepegawaian') }}
                         </span>
-                        @if(!auth()->user()->isKabid())
-                        <button type="button" onclick="openEditAdminModal({{ $adm->id }}, '{{ addslashes($adm->username) }}', '{{ addslashes($adm->nama) }}', '{{ addslashes($adm->email) }}', '{{ $adm->status }}', {{ auth()->user()->isSuperAdmin() && $adm->id !== auth()->id() ? 'true' : 'false' }}, '{{ addslashes($adm->bidang ?? '') }}')" class="px-3 py-1 bg-sip-primary-soft text-sip-primary hover:bg-blue-100 border border-sip-primary-border rounded-sip-8 text-xs font-semibold cursor-pointer">Edit Admin</button>
+                        @php
+                            $canManageAdmMobile = !auth()->user()->isKabid()
+                                && (auth()->user()->isSuperAdmin() || (!$adm->isSuperAdmin() && (!empty($adm->bidang) || $adm->id === auth()->id())));
+                        @endphp
+                        @if($canManageAdmMobile)
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="openResetAdminModal({{ $adm->id }}, '{{ addslashes($adm->nama) }}')" class="px-2.5 py-1 bg-sip-warning-soft text-sip-warning-text hover:bg-amber-100 border border-sip-warning-border rounded-sip-8 text-xs font-semibold cursor-pointer">Reset Sandi</button>
+                            <button type="button" onclick="openEditAdminModal({{ $adm->id }}, '{{ addslashes($adm->username) }}', '{{ addslashes($adm->nama) }}', '{{ addslashes($adm->email) }}', '{{ $adm->status }}', {{ auth()->user()->isSuperAdmin() && $adm->id !== auth()->id() ? 'true' : 'false' }}, '{{ addslashes($adm->bidang ?? '') }}')" class="px-3 py-1 bg-sip-primary-soft text-sip-primary hover:bg-blue-100 border border-sip-primary-border rounded-sip-8 text-xs font-semibold cursor-pointer">Edit Admin</button>
+                        </div>
                         @endif
                     </div>
                 </div>

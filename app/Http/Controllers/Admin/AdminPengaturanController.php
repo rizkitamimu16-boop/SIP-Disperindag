@@ -10,7 +10,9 @@ use App\Services\HolidayService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class AdminPengaturanController extends Controller
@@ -264,7 +266,7 @@ class AdminPengaturanController extends Controller
             'nama'     => 'required|string|max:255',
             'username' => 'required|string|max:100|unique:pengguna,username',
             'email'    => 'required|email|unique:pengguna,email',
-            'password' => 'required|string|min:8',
+            'password' => 'nullable|string|min:8',
             'bidang'   => 'nullable|string|in:Perindustrian,Perdagangan,Sekretariat,Perlindungan Konsumen',
         ], [
             'nama.required'     => 'Nama lengkap administrator wajib diisi.',
@@ -276,20 +278,23 @@ class AdminPengaturanController extends Controller
             'bidang.in'         => 'Bidang harus salah satu dari 4 bidang resmi instansi atau dikosongkan untuk Administrator Global.',
         ]);
 
+        $rawPassword = !empty($validated['password']) ? $validated['password'] : 'admin.123';
+
         User::create([
             'nama'     => $validated['nama'],
             'username' => $validated['username'],
             'email'    => $validated['email'],
-            'password' => Hash::make($validated['password']),
+            'password' => Hash::make($rawPassword),
             'peran'    => 'admin',
             'bidang'   => !empty($validated['bidang']) ? $validated['bidang'] : null,
             'status'   => 'aktif',
         ]);
 
         $roleText = !empty($validated['bidang']) ? "Kepala Bidang {$validated['bidang']}" : 'Administrator Global';
+        $infoSandi = !empty($validated['password']) ? '' : ' (Kata sandi default: admin.123)';
 
         return redirect()->route('admin.pengaturan-sistem', ['tab' => 'admin'])
-            ->with('success', "Akun {$roleText} '{$validated['nama']}' berhasil ditambahkan ke sistem.");
+            ->with('success', "Akun {$roleText} '{$validated['nama']}' berhasil ditambahkan ke sistem.{$infoSandi}");
     }
 
     public function updateAdmin(Request $request, int $id): RedirectResponse
@@ -363,5 +368,32 @@ class AdminPengaturanController extends Controller
 
         return redirect()->route('admin.pengaturan-sistem', ['tab' => 'admin'])
             ->with('success', "Akun Administrator '{$nama}' berhasil dihapus.");
+    }
+
+    public function resetAdminPassword(int $id): RedirectResponse
+    {
+        $user = auth()->user();
+        if (!$user || $user->isKabid()) {
+            abort(403, 'Anda tidak memiliki wewenang untuk mereset kata sandi akun administrator.');
+        }
+
+        $admin = User::where('peran', 'admin')->findOrFail($id);
+        if ($admin->isSuperAdmin() && !$user->isSuperAdmin()) {
+            abort(403, 'Hanya Administrator Utama (Super Admin) yang dapat mereset kata sandi Super Administrator.');
+        }
+
+        if (!$user->isSuperAdmin() && empty($admin->bidang) && $admin->id !== $user->id) {
+            abort(403, 'Hanya Super Administrator yang dapat mereset kata sandi Administrator Global lain.');
+        }
+
+        $defaultPassword = 'admin.123';
+        $admin->password = Hash::make($defaultPassword);
+        $admin->setRememberToken(Str::random(60));
+        $admin->save();
+
+        DB::table('password_reset_tokens')->where('email', $admin->email)->delete();
+
+        return redirect()->route('admin.pengaturan-sistem', ['tab' => 'admin'])
+            ->with('success', "Kata sandi untuk '{$admin->nama}' berhasil direset menjadi: {$defaultPassword}");
     }
 }

@@ -32,7 +32,7 @@ Dokumen ini menjadi acuan instalasi dan hardening server kantor / hosting untuk 
    - `LOG_STACK=daily`, `LOG_LEVEL=warning`
    - `QUEUE_CONNECTION=sync` *(gunakan `sync` pada shared hosting tanpa Supervisor, atau `database` bila menjalankan `php artisan queue:work`)*
    - `TRUSTED_PROXIES=` *(isi IP reverse proxy tepercaya bila berada di belakang Nginx/Cloudflare, atau kosongkan bila langsung)*
-   - Konfigurasi `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`
+   - Opsional (bila ingin notifikasi email aktif): konfigurasi `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` *(reset sandi pegawai & admin bekerja langsung tanpa SMTP)*
 5. Pastikan izin tulis folder:
    ```bash
    chmod -R 775 storage bootstrap/cache
@@ -57,5 +57,5 @@ Jadwal aktif di [routes/console.php](../routes/console.php):
 ## 4. Checklist Sebelum Go-Live
 - [ ] Masuk sebagai Super Admin → menu **Pengaturan Sistem**: periksa **Nama SKPD**, **Telepon Kantor** (ganti placeholder bila masih `(0435) 821xxx`), **Titik Koordinat GPS**, **Radius**, **Jam Shift**, **Bobot IKP (`60/25/15`)**, dan **Penandatangan SP**.
 - [ ] Verifikasi daftar **Hari Libur Resmi** tahun berjalan pada menu Pengaturan Sistem.
-- [ ] Uji kirim email aktivasi/reset password melalui SMTP produksi.
+- [ ] Uji reset sandi pegawai (`pegawai.123`) dan reset sandi Admin/Kabid (`admin.123`) berjalan normal.
 - [ ] Uji `php artisan sip:backup` berhasil menghasilkan SQL + ZIP + `BACKUP_MANIFEST.txt`.

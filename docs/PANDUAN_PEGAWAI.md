@@ -6,7 +6,7 @@ Panduan praktis penggunaan harian aplikasi SIP-PERFORMA bagi seluruh **Pegawai P
 
 ## 1. Login & Aktivasi Kata Sandi
 - Buka portal login SIP-PERFORMA dan pilih tab **Pegawai**.
-- Pegawai baru atau pegawai yang meminta reset kata sandi akan menerima tautan aktivasi sekali pakai ke email kedinasan (berlaku **`60 menit`**).
+- Pegawai baru atau pegawai yang meminta reset kata sandi kepada Admin/Kabid menggunakan kata sandi default **`pegawai.123`** (tanpa perlu tautan email), lalu segera ubah kata sandi melalui menu **Profil**.
 - Gunakan kata sandi minimal `8 karakter` yang tidak mudah ditebak.
 
 ## 2. Presensi Datang & Pulang (Kamera + GPS)

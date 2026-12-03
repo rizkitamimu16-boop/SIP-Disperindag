@@ -3,9 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Mail\AccountCreated;
-use App\Mail\AccountUpdated;
-use App\Mail\PasswordReset;
 use App\Models\Pegawai;
 use App\Models\User;
 use App\Services\JadwalKerjaService;
@@ -15,7 +12,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -139,9 +135,10 @@ class AdminPegawaiController extends Controller
                 $counter++;
             }
 
+            $defaultPassword = 'pegawai.123';
             $rawPassword = !empty($validated['password'])
                 ? $validated['password']
-                : Str::random(32);
+                : $defaultPassword;
 
             $user = User::create([
                 'pegawai_id' => $pegawai->id,
@@ -156,15 +153,13 @@ class AdminPegawaiController extends Controller
             return [$pegawai, $user];
         });
 
-        try {
-            $setupUrl = $this->issueOneTimeSetupToken($user);
-            Mail::to($user->email)->send(new AccountCreated($user, $setupUrl));
-        } catch (\Exception $e) {
-        }
+        $infoAkun = !empty($validated['password'])
+            ? "Username: {$user->username}"
+            : "Username: {$user->username}, Kata sandi default: pegawai.123";
 
         return redirect()->route('admin.pegawai')->with(
             'success',
-            "Pegawai baru {$pegawai->nama} (NIP: {$pegawai->nip}) berhasil ditambahkan! Tautan aktivasi kata sandi telah dikirim ke email kedinasan."
+            "Pegawai baru {$pegawai->nama} (NIP: {$pegawai->nip}) berhasil ditambahkan! ({$infoAkun})"
         );
     }
 
@@ -253,14 +248,6 @@ class AdminPegawaiController extends Controller
                     'email'  => $validated['email'],
                     'status' => $newAccountStatus,
                 ]);
-
-                if ($oldEmail !== $validated['email'] || $oldStatus !== $newAccountStatus) {
-                    try {
-                        $desc = 'Profil akun Anda (Email/Status Akun) telah diperbarui oleh Administrator.';
-                        Mail::to($validated['email'])->send(new AccountUpdated($pegawai->user, $desc));
-                    } catch (\Exception $e) {
-                    }
-                }
             }
         });
 
@@ -356,22 +343,17 @@ class AdminPegawaiController extends Controller
             return redirect()->back()->with('error', 'Akun login untuk pegawai ini tidak ditemukan.');
         }
 
-        // Nonaktifkan kredensial lama dan terbitkan token reset satu kali yang aman
-        $pegawai->user->update([
-            'password'       => Hash::make(Str::random(32)),
-            'remember_token' => Str::random(60),
-        ]);
+        // Reset langsung kata sandi pegawai ke default tanpa perlu email
+        $defaultPassword = 'pegawai.123';
+        $pegawai->user->password = Hash::make($defaultPassword);
+        $pegawai->user->setRememberToken(Str::random(60));
+        $pegawai->user->save();
 
-        $resetUrl = $this->issueOneTimeSetupToken($pegawai->user);
-
-        try {
-            Mail::to($pegawai->user->email)->send(new PasswordReset($pegawai->user, $resetUrl));
-        } catch (\Exception $e) {
-        }
+        DB::table('password_reset_tokens')->where('email', $pegawai->user->email)->delete();
 
         return redirect()->route('admin.pegawai')->with(
             'success',
-            "Kata sandi lama untuk {$pegawai->nama} telah dinonaktifkan. Tautan atur ulang satu kali telah dikirim ke {$pegawai->user->email}."
+            "Kata sandi untuk {$pegawai->nama} berhasil direset menjadi: {$defaultPassword}"
         );
     }
 
@@ -387,22 +369,5 @@ class AdminPegawaiController extends Controller
         $pegawai->delete();
 
         return redirect()->route('admin.pegawai')->with('success', "Data pegawai {$nama} berhasil dihapus dari sistem.");
-    }
-
-    private function issueOneTimeSetupToken(User $user): string
-    {
-        $plainToken = Str::random(64);
-
-        DB::table('password_reset_tokens')->where('email', $user->email)->delete();
-        DB::table('password_reset_tokens')->insert([
-            'email'      => $user->email,
-            'token'      => hash('sha256', $plainToken),
-            'created_at' => now(),
-        ]);
-
-        return route('password.setup.form', [
-            'token' => $plainToken,
-            'email' => $user->email,
-        ]);
     }
 }
