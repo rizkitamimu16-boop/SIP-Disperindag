@@ -3,61 +3,69 @@
 namespace App\Http\Controllers\Pegawai;
 
 use App\Http\Controllers\Controller;
+use App\Models\PengajuanIzin;
 use App\Models\PengaturanKantor;
 use App\Models\Presensi;
+use App\Models\SuratPeringatan;
+use App\Services\HolidayService;
+use App\Services\JadwalKerjaService;
+use App\Support\ExportQueryHelper;
+use App\Support\SecureFileHandler;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class PegawaiAbsensiController extends Controller
 {
+    private const STATUS_FILTER_MAP = [
+        'izin'       => 'Izin',
+        'cuti'       => 'Cuti',
+        'sakit'      => 'Sakit',
+        'dinas_luar' => 'Dinas Luar',
+        'wfh'        => 'WFH',
+        'alpha'      => 'Alpha',
+        'terlambat'  => 'Terlambat',
+    ];
+
     public function index(Request $request): View
     {
         $employee = Auth::user()->pegawai;
-        $today = Carbon::today()->toDateString();
+        $today = Carbon::today('Asia/Makassar')->toDateString();
         $todayAttendance = null;
         $attendances = collect();
+        $todaySchedule = null;
 
         if ($employee) {
-            $todayAttendance = Presensi::where('pegawai_id', $employee->id)
-                ->where('tanggal', $today)
-                ->first();
+            $todayAttendance = Presensi::findByPegawaiAndDate($employee->id, $today);
 
-            $query = Presensi::where('pegawai_id', $employee->id)->latest('tanggal');
-            
-            if ($request->filled('month')) {
-                $query->whereMonth('tanggal', Carbon::parse($request->month)->month);
-            }
-            if ($request->filled('status') && $request->status !== 'semua') {
-                if ($request->status === 'hadir') {
-                    $query->whereIn('status', ['Hadir', 'Terlambat']);
-                } else if (in_array($request->status, ['izin', 'cuti', 'sakit', 'dinas_luar'])) {
-                    $query->where('status', 'like', "%{$request->status}%");
-                } else {
-                    $query->where('status', ucfirst($request->status));
-                }
-            }
+            $todaySchedule = JadwalKerjaService::resolveForDate($employee, $today);
 
-            $attendances = $query->take(30)->get();
+            $query = $this->buildFilteredQuery($employee, $request);
+            $perPage = ExportQueryHelper::resolvePerPage((string) $request->get('per_page', '25'), '25');
+            $attendances = $query->paginate($perPage)->withQueryString();
         }
 
         $officeSettings = PengaturanKantor::getPengaturan();
 
-        return view('pegawai.riwayat-absensi', compact('employee', 'todayAttendance', 'attendances', 'officeSettings'));
+        return view('pegawai.riwayat-absensi', compact('employee', 'todayAttendance', 'attendances', 'officeSettings', 'todaySchedule'));
     }
 
     /**
-     * Rekam presensi datang / pulang via GPS & Foto
+     * Rekam presensi datang / pulang via GPS & Foto dengan penguncian transaksi,
+     * validasi gambar Base64 aman ke disk private, jadwal pegawai aktif,
+     * serta kebijakan resmi WFH Jumat & Mengaji Jumat (08:00-10:00 WITA).
      */
-    public function record(Request $request): JsonResponse
+    public function record(Request $request, HolidayService $holidayService): JsonResponse
     {
         $validated = $request->validate([
-            'type'      => 'required|in:masuk,pulang',
-            'latitude'  => 'required|numeric',
-            'longitude' => 'required|numeric',
-            'photo'     => 'required|string',
+            'type'            => 'required|in:masuk,pulang',
+            'latitude'        => 'required|numeric|between:-90,90',
+            'longitude'       => 'required|numeric|between:-180,180',
+            'photo'           => 'required|string',
+            'jenis_kehadiran' => 'nullable|string|in:reguler,wfh,mengaji',
         ]);
 
         $employee = Auth::user()->pegawai;
@@ -65,151 +73,265 @@ class PegawaiAbsensiController extends Controller
             return response()->json(['success' => false, 'message' => 'Data pegawai tidak ditemukan.'], 404);
         }
 
-        $office = PengaturanKantor::getPengaturan();
-        $coords = explode(',', $office->titik_koordinat ?? '0.5573330,123.0562500');
-        $officeLat = trim($coords[0] ?? '0.5573330');
-        $officeLng = trim($coords[1] ?? '123.0562500');
-        $distance = $this->calculateDistance($validated['latitude'], $validated['longitude'], $officeLat, $officeLng);
+        $now = Carbon::now('Asia/Makassar');
+        $today = $now->toDateString();
 
-        // Validasi radius geofencing
-        $now = Carbon::now();
-        $isJumat = $now->isFriday();
-        
-        $bypassRadius = ($isJumat && $office->is_wfh_jumat);
-
-        if (!$bypassRadius && $distance > $office->radius_absensi_meter) {
+        if ($holidayService->isHoliday($now)) {
+            $holidayName = $holidayService->getHolidayName($now) ?? 'Libur Resmi';
             return response()->json([
-                'success'  => false,
-                'message'  => "Anda berada di luar radius kantor! Jarak Anda: " . round($distance) . " meter (Maksimal {$office->radius_absensi_meter} meter dari titik koordinat kantor Disperindag).",
-                'distance' => round($distance, 1)
+                'success' => false,
+                'message' => "Hari ini merupakan hari libur ({$holidayName}). Presensi reguler tidak diperlukan.",
             ], 422);
         }
 
-        $today = Carbon::today()->toDateString();
-        $nowTime = Carbon::now()->format('H:i:s');
+        // Jadwal ditentukan mutlak oleh sistem/Admin/Kabid (pegawai tidak bisa memilih/mengubah shift dari client)
+        $schedule = JadwalKerjaService::resolveForDate($employee, $today);
+        $assignedShift = $schedule['shift'];
 
-        $attendance = Presensi::where('pegawai_id', $employee->id)
-            ->where('tanggal', $today)
-            ->first();
-
-        if ($validated['type'] === 'pulang') {
-            if (!$attendance || !$attendance->jam_masuk) {
-                return response()->json(['success' => false, 'message' => 'Anda belum melakukan absen datang. Silakan absen datang terlebih dahulu.'], 422);
-            }
-        } else {
-            if (!$attendance) {
-                $attendance = Presensi::create([
-                    'pegawai_id' => $employee->id,
-                    'tanggal' => $today,
-                    'status' => 'Hadir'
-                ]);
-            }
+        if (!in_array((int) $now->dayOfWeekIso, $schedule['hari_kerja'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hari ini tidak termasuk jadwal hari kerja yang ditetapkan untuk Anda.',
+            ], 422);
         }
 
-        // Process Base64 Photo
+        $office = PengaturanKantor::getPengaturan();
+        $coords = explode(',', $office->titik_koordinat ?? '0.5573330,123.0562500');
+        $officeLat = (float) trim($coords[0] ?? '0.5573330');
+        $officeLng = (float) trim($coords[1] ?? '123.0562500');
+        $distance = $this->calculateDistance((float) $validated['latitude'], (float) $validated['longitude'], $officeLat, $officeLng);
+
+        $shiftWindow = JadwalKerjaService::getShiftWindow($office, $assignedShift, false);
+        if (!($shiftWindow['is_configured'] ?? true)) {
+            return response()->json([
+                'success' => false,
+                'message' => "Jam kerja Shift {$assignedShift} belum dikonfigurasi oleh Administrator.",
+            ], 422);
+        }
+
+        if ($distance > $office->radius_absensi_meter) {
+            $rounded = round($distance);
+            return response()->json([
+                'success'  => false,
+                'message'  => "Anda berada di luar radius kantor! Jarak Anda: {$rounded} meter (Maksimal {$office->radius_absensi_meter} meter).",
+                'distance' => round($distance, 1),
+            ], 422);
+        }
+
+        // Validasi gambar terlebih dahulu? Simpan hanya setelah seluruh validasi bisnis & lock transaksi lolos!
         $photoPath = null;
-        if (!empty($validated['photo'])) {
-            $imageParts = explode(";base64,", $validated['photo']);
-            if (count($imageParts) == 2) {
-                $imageTypeAux = explode("image/", $imageParts[0]);
-                $imageType = $imageTypeAux[1] ?? 'jpg';
-                $imageBase64 = base64_decode($imageParts[1]);
-                $fileName = 'absensi/' . $employee->id . '_' . time() . '.' . $imageType;
-                \Illuminate\Support\Facades\Storage::disk('public')->put($fileName, $imageBase64);
-                $photoPath = $fileName;
-            }
-        }
+        $nowTime = $now->format('H:i:s');
 
-        if ($validated['type'] === 'masuk') {
-            if ($attendance->jam_masuk) {
-                return response()->json(['success' => false, 'message' => 'Anda sudah melakukan absen masuk hari ini.'], 422);
-            }
+        try {
+            $result = DB::transaction(function () use (
+                $validated,
+                $employee,
+                $office,
+                $today,
+                $now,
+                $nowTime,
+                $distance,
+                $assignedShift,
+                $shiftWindow,
+                &$photoPath
+            ) {
+                $attendance = Presensi::where('pegawai_id', $employee->id)
+                    ->whereDate('tanggal', $today)
+                    ->lockForUpdate()
+                    ->first();
 
-            $now = Carbon::now('Asia/Makassar');
-            $jamMasukNormal = Carbon::createFromTimeString($office->jam_masuk ?? '07:30:00', 'Asia/Makassar');
-            $batasTerlambat = Carbon::createFromTimeString($office->batas_terlambat ?? '08:30:00', 'Asia/Makassar');
-            $batasAkhirMasuk = Carbon::createFromTimeString($office->batas_akhir_masuk ?? '11:00:00', 'Asia/Makassar');
+                if ($validated['type'] === 'pulang') {
+                    if (!$attendance || !$attendance->jam_masuk) {
+                        return [
+                            'status'  => 422,
+                            'payload' => ['success' => false, 'message' => 'Anda belum melakukan absen datang. Silakan absen datang terlebih dahulu.'],
+                        ];
+                    }
 
-            // Validasi: Belum masuk jam buka presensi datang
-            if ($now->lt($jamMasukNormal)) {
-                $jamBukaStr = substr($office->jam_masuk ?? '07:30:00', 0, 5);
-                return response()->json([
-                    'success' => false, 
-                    'message' => "Belum waktu absen datang! Presensi datang baru dibuka pada pukul {$jamBukaStr} WITA sesuai pengaturan sistem kantor."
-                ], 422);
-            }
+                    if ($attendance->jam_pulang) {
+                        return [
+                            'status'  => 422,
+                            'payload' => ['success' => false, 'message' => 'Anda sudah melakukan absen pulang hari ini.'],
+                        ];
+                    }
 
-            // Validasi: Batas waktu absen masuk telah lewat
-            if ($now->gt($batasAkhirMasuk)) {
-                $batasAkhirStr = substr($office->batas_akhir_masuk ?? '11:00:00', 0, 5);
-                return response()->json([
-                    'success' => false, 
-                    'message' => "Batas waktu absen masuk telah lewat ({$batasAkhirStr} WITA). Anda tidak dapat absen masuk hari ini."
-                ], 422);
-            }
+                    $activeShift = $attendance->shift ?: $assignedShift;
+                    $activeWindow = JadwalKerjaService::getShiftWindow($office, $activeShift, false);
+                    if (!($activeWindow['is_configured'] ?? true) || empty($activeWindow['jam_pulang']) || empty($activeWindow['batas_akhir_pulang'])) {
+                        return [
+                            'status'  => 422,
+                            'payload' => ['success' => false, 'message' => "Jam kerja Shift {$activeShift} belum dikonfigurasi oleh Administrator."],
+                        ];
+                    }
 
-            $isLate = $now->gt($batasTerlambat);
+                    // Tidak ada status Pulang Cepat: absen pulang hanya diizinkan sejak jam pulang hingga batas akhir pulang
+                    $jamPulangNormal = Carbon::createFromTimeString($activeWindow['jam_pulang'], 'Asia/Makassar')
+                        ->setDate($now->year, $now->month, $now->day);
 
-            $attendance->update([
-                'jam_masuk'    => $nowTime,
-                'status_masuk' => $isLate ? 'Terlambat' : 'Tepat Waktu',
-                'jarak_masuk'  => $distance,
-                'foto_masuk'   => $photoPath,
-                'status'       => $isLate ? 'Terlambat' : 'Hadir',
-            ]);
+                    $batasAkhirPulang = Carbon::createFromTimeString($activeWindow['batas_akhir_pulang'], 'Asia/Makassar')
+                        ->setDate($now->year, $now->month, $now->day);
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Presensi masuk berhasil dicatat ' . ($isLate ? '(Terlambat)' : '(Tepat Waktu)'),
-                'time'    => $nowTime
-            ]);
-        } else {
-            if ($attendance->jam_pulang) {
-                return response()->json(['success' => false, 'message' => 'Anda sudah melakukan absen pulang hari ini.'], 422);
-            }
+                    if ($now->lt($jamPulangNormal)) {
+                        $jamBukaPulang = $jamPulangNormal->format('H:i');
+                        return [
+                            'status'  => 422,
+                            'payload' => [
+                                'success' => false,
+                                'message' => "Belum waktunya absen pulang untuk {$activeShift}! Jam kepulangan dibuka pukul {$jamBukaPulang} WITA.",
+                            ],
+                        ];
+                    }
 
-            $now = Carbon::now('Asia/Makassar');
-            $jamPulangNormal = $now->isFriday() 
-                ? Carbon::createFromTimeString($office->jam_pulang_jumat, 'Asia/Makassar') 
-                : Carbon::createFromTimeString($office->jam_pulang, 'Asia/Makassar');
+                    if ($now->gt($batasAkhirPulang)) {
+                        $jamBatasPulang = $batasAkhirPulang->format('H:i');
+                        return [
+                            'status'  => 422,
+                            'payload' => [
+                                'success' => false,
+                                'message' => "Batas waktu absen pulang telah lewat ({$jamBatasPulang} WITA). Anda tidak dapat absen pulang hari ini.",
+                            ],
+                        ];
+                    }
 
-            // Validasi: Belum memasuki jam pulang kantor
-            if ($now->lt($jamPulangNormal)) {
-                $jamBukaPulang = $jamPulangNormal->format('H:i');
-                return response()->json([
-                    'success' => false,
-                    'message' => "Belum waktunya absen pulang! Jam kepulangan kantor baru dibuka pukul {$jamBukaPulang} WITA."
-                ], 422);
-            }
+                    $photoPath = SecureFileHandler::storeBase64Image($validated['photo'], 'absensi', 'pulang_' . $employee->id);
 
-            $batasAkhirPulang = Carbon::createFromTimeString($office->batas_akhir_pulang, 'Asia/Makassar');
+                    $attendance->update([
+                        'jam_pulang'    => $nowTime,
+                        'status_pulang' => 'Tepat Waktu',
+                        'jarak_pulang'  => $distance,
+                        'foto_pulang'   => $photoPath,
+                    ]);
 
-            if ($now->gt($batasAkhirPulang)) {
-                $jamBatasPulang = Carbon::parse($office->batas_akhir_pulang)->format('H:i');
-                return response()->json([
-                    'success' => false,
-                    'message' => "Batas waktu absen pulang telah lewat ({$jamBatasPulang} WITA). Anda tidak dapat absen pulang hari ini."
-                ], 422);
-            }
+                    return [
+                        'status'  => 200,
+                        'payload' => [
+                            'success' => true,
+                            'message' => "Presensi pulang ({$activeShift}) berhasil dicatat (Tepat Waktu)",
+                            'time'    => $nowTime,
+                        ],
+                    ];
+                }
 
-            $attendance->update([
-                'jam_pulang'    => $nowTime,
-                'status_pulang' => 'Tepat Waktu',
-                'jarak_pulang'  => $distance,
-                'foto_pulang'   => $photoPath,
-            ]);
+                // === TYPE MASUK ===
+                if ($attendance && $attendance->jam_masuk) {
+                    return [
+                        'status'  => 422,
+                        'payload' => ['success' => false, 'message' => 'Anda sudah melakukan absen masuk hari ini.'],
+                    ];
+                }
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Presensi pulang berhasil dicatat (Tepat Waktu)',
-                'time'    => $nowTime
-            ]);
+                if ($attendance && in_array($attendance->status, ['Izin', 'Cuti', 'Sakit', 'Dinas Luar'], true)) {
+                    return [
+                        'status'  => 422,
+                        'payload' => ['success' => false, 'message' => "Anda memiliki status {$attendance->status} hari ini."],
+                    ];
+                }
+
+                // Cek pengajuan izin disetujui hari ini
+                $hasApprovedIzin = PengajuanIzin::where('pegawai_id', $employee->id)
+                    ->where('status', 'Disetujui')
+                    ->whereDate('tanggal_mulai', '<=', $today)
+                    ->whereDate('tanggal_selesai', '>=', $today)
+                    ->exists();
+                if ($hasApprovedIzin) {
+                    return [
+                        'status'  => 422,
+                        'payload' => ['success' => false, 'message' => 'Anda sedang dalam masa izin/cuti yang telah disetujui.'],
+                    ];
+                }
+
+                // === PRESENSI HARI KERJA REGULER (TERMASUK SHIFT JUMAT) ===
+                $jamMasukNormal = Carbon::createFromTimeString($shiftWindow['jam_masuk'], 'Asia/Makassar')
+                    ->setDate($now->year, $now->month, $now->day);
+                $jamBukaMasuk = (clone $jamMasukNormal)->subMinutes(30);
+                $batasTerlambat = Carbon::createFromTimeString($shiftWindow['batas_terlambat'], 'Asia/Makassar')
+                    ->setDate($now->year, $now->month, $now->day);
+                $batasAkhirMasuk = $assignedShift === 'Full Day' && !empty($shiftWindow['batas_akhir_masuk'])
+                    ? Carbon::createFromTimeString($shiftWindow['batas_akhir_masuk'], 'Asia/Makassar')
+                        ->setDate($now->year, $now->month, $now->day)
+                    : null;
+
+                if ($now->lt($jamBukaMasuk)) {
+                    $jamBukaStr = $jamBukaMasuk->format('H:i');
+                    return [
+                        'status'  => 422,
+                        'payload' => [
+                            'success' => false,
+                            'message' => "Belum waktu absen datang untuk {$assignedShift}! Presensi baru dibuka pada pukul {$jamBukaStr} WITA.",
+                        ],
+                    ];
+                }
+
+                if ($batasAkhirMasuk && $now->gt($batasAkhirMasuk)) {
+                    $batasAkhirStr = $batasAkhirMasuk->format('H:i');
+
+                    Presensi::upsertForDate(
+                        $employee->id,
+                        $today,
+                        [
+                            'status'          => 'Alpha',
+                            'status_masuk'    => null,
+                            'keterangan'      => "Presensi datang ditolak karena melewati batas waktu {$batasAkhirStr} WITA (Dianggap Alpha)",
+                            'shift'           => $assignedShift,
+                            'jenis_kehadiran' => 'Reguler',
+                        ]
+                    );
+
+                    SuratPeringatan::syncDraftSpForPegawai($employee);
+
+                    return [
+                        'status'  => 422,
+                        'payload' => [
+                            'success' => false,
+                            'message' => "Batas waktu absen masuk {$assignedShift} telah lewat ({$batasAkhirStr} WITA). Anda tidak dapat absen masuk hari ini dan dicatat Alpha.",
+                        ],
+                    ];
+                }
+
+                $photoPath = SecureFileHandler::storeBase64Image($validated['photo'], 'absensi', 'masuk_' . $employee->id);
+                $isLate = $now->gt($batasTerlambat);
+
+                Presensi::upsertForDate(
+                    $employee->id,
+                    $today,
+                    [
+                        'jam_masuk'       => $nowTime,
+                        'status_masuk'    => $isLate ? 'Terlambat' : 'Tepat Waktu',
+                        'jarak_masuk'     => $distance,
+                        'foto_masuk'      => $photoPath,
+                        'status'          => $isLate ? 'Terlambat' : 'Hadir',
+                        'shift'           => $assignedShift,
+                        'jenis_kehadiran' => 'Reguler',
+                    ]
+                );
+
+                if ($isLate && in_array($assignedShift, ['Pagi', 'Siang'], true)) {
+                    SuratPeringatan::syncDraftSpForPegawai($employee);
+                }
+
+                return [
+                    'status'  => 200,
+                    'payload' => [
+                        'success' => true,
+                        'message' => "Presensi masuk ({$assignedShift}) berhasil dicatat " . ($isLate ? '(Terlambat)' : '(Tepat Waktu)'),
+                        'time'    => $nowTime,
+                    ],
+                ];
+            });
+
+            return response()->json($result['payload'], $result['status']);
+        } catch (\InvalidArgumentException $e) {
+            SecureFileHandler::deleteIfExists($photoPath);
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            SecureFileHandler::deleteIfExists($photoPath);
+            throw $e;
         }
     }
 
-    private function calculateDistance($lat1, $lon1, $lat2, $lon2): float
+    private function calculateDistance(float $lat1, float $lon1, float $lat2, float $lon2): float
     {
-        $earthRadius = 6371000; // meter
+        $earthRadius = 6371000;
 
         $latFrom = deg2rad($lat1);
         $lonFrom = deg2rad($lon1);
@@ -225,6 +347,46 @@ class PegawaiAbsensiController extends Controller
         return $angle * $earthRadius;
     }
 
+    /**
+     * Bangun query terfilter & tersortir untuk riwayat absensi pegawai (dipakai layar & PDF).
+     */
+    private function buildFilteredQuery(\App\Models\Pegawai $employee, Request $request): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = Presensi::where('pegawai_id', $employee->id);
+
+        if ($request->filled('month') && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->month)) {
+            $parsed = Carbon::parse($request->month . '-01', 'Asia/Makassar');
+            $query->whereYear('tanggal', $parsed->year)
+                ->whereMonth('tanggal', $parsed->month);
+        }
+
+        if ($request->filled('status') && $request->status !== 'semua') {
+            $statusKey = strtolower((string) $request->status);
+            if ($statusKey === 'hadir') {
+                $query->whereIn('status', ['Hadir', 'Terlambat', 'WFH']);
+            } elseif (isset(self::STATUS_FILTER_MAP[$statusKey])) {
+                $query->where('status', self::STATUS_FILTER_MAP[$statusKey]);
+            }
+        }
+
+        [$sortCol, $sortDir] = ExportQueryHelper::resolveSort(
+            $request,
+            'sort',
+            'dir',
+            ['tanggal', 'jam_masuk', 'jam_pulang', 'status', 'shift'],
+            'tanggal',
+            'desc'
+        );
+
+        $query->orderBy($sortCol, $sortDir);
+        if ($sortCol !== 'tanggal') {
+            $query->orderBy('tanggal', 'desc');
+        }
+        $query->orderBy('id', 'desc');
+
+        return $query;
+    }
+
     public function exportPdf(Request $request)
     {
         $employee = Auth::user()->pegawai;
@@ -232,25 +394,21 @@ class PegawaiAbsensiController extends Controller
             return back()->with('error', 'Data pegawai tidak ditemukan.');
         }
 
-        $query = Presensi::where('pegawai_id', $employee->id)->latest('tanggal');
-        
-        if ($request->filled('month')) {
-            $query->whereMonth('tanggal', Carbon::parse($request->month)->month);
-        }
-        if ($request->filled('status') && $request->status !== 'semua') {
-            if ($request->status === 'hadir') {
-                $query->whereIn('status', ['Hadir', 'Terlambat']);
-            } else if (in_array($request->status, ['izin', 'cuti', 'sakit', 'dinas_luar'])) {
-                $query->where('status', 'like', "%{$request->status}%");
-            } else {
-                $query->where('status', ucfirst($request->status));
-            }
-        }
+        $query = $this->buildFilteredQuery($employee, $request);
+        $validMonth = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->month)
+            ? (string) $request->month
+            : null;
 
-        $attendances = $query->get();
-        $monthLabel = $request->filled('month') ? Carbon::parse($request->month)->translatedFormat('F Y') : 'Keseluruhan';
+        $perPage = ExportQueryHelper::resolvePerPage((string) $request->get('per_page', '25'), '25');
+        $attendances = $query->paginate($perPage)->getCollection();
+        $monthLabel = $validMonth
+            ? Carbon::parse($validMonth . '-01', 'Asia/Makassar')->translatedFormat('F Y')
+            : 'Keseluruhan';
+        $settings = PengaturanKantor::getPengaturan();
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pegawai.exports.absensi-pdf', compact('employee', 'attendances', 'monthLabel'));
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pegawai.exports.absensi-pdf', compact('employee', 'attendances', 'monthLabel', 'settings'))
+            ->setPaper('a4', 'portrait');
+
         return $pdf->download('Riwayat_Absensi_' . str_replace(' ', '_', $employee->nama) . '.pdf');
     }
 }

@@ -114,15 +114,15 @@ class User extends Authenticatable
     }
 
     /**
-     * URL Foto Avatar
+     * URL Foto Avatar (melewati endpoint /media terautentikasi)
      */
     public function getAvatarUrlAttribute(): string
     {
-        if (!empty($this->foto) && \Illuminate\Support\Facades\Storage::disk('public')->exists($this->foto)) {
-            return asset('storage/' . $this->foto);
+        if (!empty($this->foto)) {
+            return \App\Support\SecureFileHandler::mediaUrl($this->foto) ?? '';
         }
-        if ($this->pegawai && !empty($this->pegawai->foto) && \Illuminate\Support\Facades\Storage::disk('public')->exists($this->pegawai->foto)) {
-            return asset('storage/' . $this->pegawai->foto);
+        if ($this->pegawai && !empty($this->pegawai->foto)) {
+            return \App\Support\SecureFileHandler::mediaUrl($this->pegawai->foto) ?? '';
         }
         return '';
     }

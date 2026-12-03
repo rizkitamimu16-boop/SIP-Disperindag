@@ -6,41 +6,43 @@
 <div class="min-h-screen grid grid-cols-1 lg:grid-cols-2">
 
     <!-- Kolom Kiri: Informasi Sistem (Tampil pada Desktop) -->
-    <div class="hidden lg:flex flex-col justify-between bg-[#0D2240] text-white p-12 relative overflow-hidden">
+    <div class="hidden lg:flex flex-col justify-between bg-sip-sidebar text-white p-12 relative overflow-hidden">
+        <div class="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-sip-primary/25 blur-3xl"></div>
+        <div class="pointer-events-none absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-sip-accent/15 blur-3xl"></div>
         
         <!-- Header Kolom Kiri -->
-        <div class="flex items-center space-x-4">
+        <div class="relative flex items-center space-x-4">
             <img src="{{ asset('assets/img/logo-kota-gorontalo.png') }}" alt="Logo Kota Gorontalo" class="w-12 h-14 object-contain shrink-0">
             <div>
-                <h1 class="text-xl font-bold leading-tight">Absensi Pegawai PPPK</h1>
-                <p class="text-sm text-slate-300">Dinas Perindustrian dan Perdagangan</p>
+                <h1 class="font-display text-xl font-bold leading-tight">Absensi Pegawai PPPK</h1>
+                <p class="text-sm text-sky-200/90">Dinas Perindustrian dan Perdagangan</p>
             </div>
         </div>
 
         <!-- Konten Utama Kolom Kiri -->
-        <div class="max-w-lg my-auto py-8">
-            <h2 class="text-3xl font-extrabold leading-snug mb-4">
+        <div class="relative max-w-lg my-auto py-8">
+            <h2 class="font-display text-3xl font-extrabold leading-snug mb-4">
                 Kehadiran pegawai tercatat tepat waktu, tepat lokasi.
             </h2>
-            <p class="text-slate-300 text-base leading-relaxed mb-8">
+            <p class="text-slate-200/90 text-base leading-relaxed mb-8">
                 Satu portal untuk absen masuk dan pulang, pengajuan izin, serta pemantauan kehadiran seluruh pegawai PPPK di lingkungan kantor DISPERDAGIN.
             </p>
 
             <!-- Daftar Fitur -->
             <div class="space-y-4">
                 <div class="flex items-center space-x-3">
-                    <div class="w-10 h-10 rounded-full bg-slate-800/80 border border-sky-400/20 flex items-center justify-center text-sky-400 shrink-0">
+                    <div class="w-10 h-10 rounded-full bg-white/10 border border-sip-accent/35 flex items-center justify-center text-sip-accent shrink-0">
                         <!-- Icon Lokasi -->
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
                             <circle cx="12" cy="9" r="2.5"/>
                         </svg>
                     </div>
-                    <span class="text-sm font-medium text-slate-100">Validasi GPS radius 50 m</span>
+                    <span class="text-sm font-medium text-slate-100">Validasi GPS lokasi kantor akurat</span>
                 </div>
 
                 <div class="flex items-center space-x-3">
-                    <div class="w-10 h-10 rounded-full bg-slate-800/80 border border-sky-400/20 flex items-center justify-center text-sky-400 shrink-0">
+                    <div class="w-10 h-10 rounded-full bg-white/10 border border-sip-accent/35 flex items-center justify-center text-sip-accent shrink-0">
                         <!-- Icon Jam -->
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                             <circle cx="12" cy="12" r="10"/>
@@ -51,7 +53,7 @@
                 </div>
 
                 <div class="flex items-center space-x-3">
-                    <div class="w-10 h-10 rounded-full bg-slate-800/80 border border-sky-400/20 flex items-center justify-center text-sky-400 shrink-0">
+                    <div class="w-10 h-10 rounded-full bg-white/10 border border-sip-accent/35 flex items-center justify-center text-sip-accent shrink-0">
                         <!-- Icon Rekap Otomatis -->
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -63,7 +65,7 @@
         </div>
 
         <!-- Footer Kolom Kiri -->
-        <div class="text-xs text-slate-400 border-t border-slate-700/60 pt-4">
+        <div class="relative text-xs text-slate-300/80 border-t border-white/15 pt-4">
             © {{ date('Y') }} Sekretariat DISPERDAGIN • Sekretariat
         </div>
     </div>
@@ -72,26 +74,36 @@
     <div class="flex flex-col justify-center items-center p-4 sm:p-8 lg:p-12">
         
         <!-- Header Ringkas Mobile (Hanya tampil di layar HP) -->
-        <div class="w-full max-w-md lg:hidden flex items-center space-x-3 bg-[#0D2240] text-white p-4 rounded-xl mb-6 shadow-sm">
+        <div class="w-full max-w-md lg:hidden flex items-center space-x-3 bg-sip-sidebar text-white p-4 rounded-sip-16 mb-6 shadow-sip-sm">
             <img src="{{ asset('assets/img/logo-kota-gorontalo.png') }}" alt="Logo Kota Gorontalo" class="w-10 h-12 object-contain shrink-0">
             <div>
-                <h2 class="text-base font-bold leading-tight">Absensi Pegawai PPPK</h2>
-                <p class="text-xs text-slate-300">Dinas Perindustrian dan Perdagangan</p>
+                <h2 class="font-display text-base font-bold leading-tight">Absensi Pegawai PPPK</h2>
+                <p class="text-xs text-sky-200/90">Dinas Perindustrian dan Perdagangan</p>
             </div>
         </div>
 
         <!-- Card Formulir Login -->
-        <div class="w-full max-w-md bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-gray-200">
+        <div class="w-full max-w-md bg-sip-surface p-6 sm:p-8 rounded-sip-20 shadow-sip-md border border-sip-subtle">
             
             <!-- Judul & Deskripsi Login -->
             <div class="mb-6">
-                <h2 class="text-2xl font-bold text-gray-900">Masuk ke akun Anda</h2>
-                <p class="text-sm text-gray-500 mt-1">Gunakan akun resmi yang terdaftar untuk masuk ke sistem.</p>
+                <h2 class="font-display text-2xl font-bold text-sip-ink">Masuk ke akun Anda</h2>
+                <p class="text-sm text-sip-muted mt-1">Gunakan akun resmi yang terdaftar untuk masuk ke sistem.</p>
             </div>
 
             <!-- Notifikasi Error / Sukses -->
+            @if(!empty($throttleError))
+            <div class="p-3.5 mb-5 rounded-sip-12 bg-sip-danger-soft border border-sip-danger-border text-xs text-sip-danger-text flex items-start space-x-2.5">
+                <svg class="w-4 h-4 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+                <p class="font-semibold">{{ $throttleError }}</p>
+            </div>
+            @endif
             @if($errors->any())
-            <div class="p-3.5 mb-5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start space-x-2.5">
+            <div class="p-3.5 mb-5 rounded-sip-12 bg-sip-danger-soft border border-sip-danger-border text-xs text-sip-danger-text flex items-start space-x-2.5">
                 <svg class="w-4 h-4 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                     <circle cx="12" cy="12" r="10"></circle>
                     <line x1="12" y1="8" x2="12" y2="12"></line>
@@ -106,7 +118,7 @@
             @endif
 
             @if(session('success'))
-            <div class="p-3.5 mb-5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 flex items-center space-x-2">
+            <div class="p-3.5 mb-5 rounded-sip-12 bg-sip-success-soft border border-sip-success-border text-xs text-sip-success-text flex items-center space-x-2">
                 <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
@@ -116,11 +128,11 @@
 
             <!-- Pilihan Role (Tab Selector) -->
             @php $currentRole = old('role', 'pegawai'); @endphp
-            <div class="bg-gray-100 p-1 rounded-full flex mb-6">
-                <button type="button" id="rolePegawai" class="flex-1 py-2 text-sm rounded-full shadow-sm transition cursor-pointer {{ $currentRole === 'pegawai' ? 'bg-white text-gray-900 font-semibold' : 'text-gray-600 font-medium' }}">
+            <div class="bg-sip-container p-1 rounded-full border border-sip-subtle flex mb-6">
+                <button type="button" id="rolePegawai" class="flex-1 py-2 text-sm rounded-full transition cursor-pointer {{ $currentRole === 'pegawai' ? 'bg-sip-surface text-sip-primary font-semibold shadow-sip-sm' : 'text-sip-secondary font-medium' }}">
                     Pegawai
                 </button>
-                <button type="button" id="roleAdmin" class="flex-1 py-2 text-sm rounded-full shadow-sm transition cursor-pointer {{ $currentRole === 'admin' ? 'bg-white text-gray-900 font-semibold' : 'text-gray-600 font-medium' }}">
+                <button type="button" id="roleAdmin" class="flex-1 py-2 text-sm rounded-full transition cursor-pointer {{ $currentRole === 'admin' ? 'bg-sip-surface text-sip-primary font-semibold shadow-sip-sm' : 'text-sip-secondary font-medium' }}">
                     Administrator
                 </button>
             </div>
@@ -132,7 +144,7 @@
 
                 <!-- Input Username -->
                 <div>
-                    <label for="username" class="block text-sm font-semibold text-gray-800 mb-1">
+                    <label for="username" class="block text-sm font-semibold text-sip-ink mb-1">
                         Username / Email
                     </label>
                     <input 
@@ -141,7 +153,7 @@
                         name="username" 
                         value="{{ old('username') }}"
                         placeholder="Contoh: admin atau rani.ayu" 
-                        class="w-full h-11 px-3.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#0D2240] focus:border-transparent transition"
+                        class="w-full h-11 px-3.5 bg-sip-surface border border-sip-subtle rounded-sip-12 text-sm text-sip-ink placeholder-sip-muted focus:outline-none focus:ring-2 focus:ring-sip-primary/25 focus:border-sip-primary transition"
                         required
                         autofocus
                     >
@@ -150,12 +162,15 @@
                 <!-- Input Password -->
                 <div>
                     <div class="flex justify-between items-center mb-1">
-                        <label for="password" class="text-sm font-semibold text-gray-800">
+                        <label for="password" class="text-sm font-semibold text-sip-ink">
                             Kata Sandi
                         </label>
-                        <a href="#" onclick="alert('Silakan hubungi Administrator personalia untuk reset kata sandi Anda.'); return false;" class="text-xs font-medium text-blue-600 hover:underline">
+                        <button type="button" onclick="document.getElementById('forgotPasswordNotice')?.classList.toggle('hidden')" class="text-xs font-semibold text-sip-primary hover:text-sip-primary-hover hover:underline cursor-pointer">
                             Lupa kata sandi?
-                        </a>
+                        </button>
+                    </div>
+                    <div id="forgotPasswordNotice" class="hidden mb-2 p-2.5 rounded-sip-12 bg-sip-container border border-sip-subtle text-[11px] text-sip-secondary leading-relaxed">
+                        Silakan hubungi Administrator Kepegawaian untuk mendapatkan tautan reset kata sandi resmi melalui email kedinasan Anda.
                     </div>
                     <div class="relative">
                         <input 
@@ -163,13 +178,13 @@
                             id="password" 
                             name="password" 
                             placeholder="Masukkan kata sandi akun" 
-                            class="w-full h-11 pl-3.5 pr-10 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#0D2240] focus:border-transparent transition"
+                            class="w-full h-11 pl-3.5 pr-10 bg-sip-surface border border-sip-subtle rounded-sip-12 text-sm text-sip-ink placeholder-sip-muted focus:outline-none focus:ring-2 focus:ring-sip-primary/25 focus:border-sip-primary transition"
                             required
                         >
                         <button 
                             type="button" 
                             id="togglePassword" 
-                            class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 cursor-pointer"
+                            class="absolute inset-y-0 right-0 pr-3 flex items-center text-sip-muted hover:text-sip-ink cursor-pointer"
                             aria-label="Lihat kata sandi"
                         >
                             <!-- Eye Icon -->
@@ -191,9 +206,9 @@
                         type="checkbox" 
                         id="remember" 
                         name="remember" 
-                        class="w-4 h-4 text-[#0D2240] border-gray-300 rounded focus:ring-[#0D2240]"
+                        class="w-4 h-4 text-sip-primary border-slate-300 rounded focus:ring-sip-primary"
                     >
-                    <label for="remember" class="ml-2 text-sm text-gray-600 select-none">
+                    <label for="remember" class="ml-2 text-sm text-sip-secondary select-none">
                         Ingat perangkat ini
                     </label>
                 </div>
@@ -202,7 +217,7 @@
                 <button 
                     type="submit" 
                     id="btnSubmit" 
-                    class="w-full h-11 bg-[#0D2240] hover:bg-[#163660] active:bg-[#08172c] text-white text-sm font-semibold rounded-lg shadow-sm transition duration-150 flex items-center justify-center cursor-pointer"
+                    class="w-full h-11 bg-sip-primary hover:bg-sip-primary-hover active:bg-sip-primary-active text-white text-sm font-semibold rounded-sip-12 shadow-sip-sm transition duration-150 flex items-center justify-center cursor-pointer"
                 >
                     Masuk ke Sistem
                 </button>
@@ -211,7 +226,7 @@
         </div>
 
         <!-- Footer Mobile -->
-        <p class="mt-6 text-xs text-gray-400 text-center lg:hidden">
+        <p class="mt-6 text-xs text-sip-muted text-center lg:hidden">
             © {{ date('Y') }} Sekretariat DISPERDAGIN
         </p>
 
@@ -246,21 +261,21 @@
         // Toggle Role Selector (Pegawai vs Admin)
         if (rolePegawai && roleAdmin) {
             rolePegawai.addEventListener('click', () => {
-                rolePegawai.classList.add('bg-white', 'text-gray-900', 'shadow-sm', 'font-semibold');
-                rolePegawai.classList.remove('text-gray-600', 'font-medium');
+                rolePegawai.classList.add('bg-sip-surface', 'text-sip-primary', 'shadow-sip-sm', 'font-semibold');
+                rolePegawai.classList.remove('text-sip-secondary', 'font-medium');
                 
-                roleAdmin.classList.remove('bg-white', 'text-gray-900', 'shadow-sm', 'font-semibold');
-                roleAdmin.classList.add('text-gray-600', 'font-medium');
+                roleAdmin.classList.remove('bg-sip-surface', 'text-sip-primary', 'shadow-sip-sm', 'font-semibold');
+                roleAdmin.classList.add('text-sip-secondary', 'font-medium');
                 
                 selectedRole.value = 'pegawai';
             });
 
             roleAdmin.addEventListener('click', () => {
-                roleAdmin.classList.add('bg-white', 'text-gray-900', 'shadow-sm', 'font-semibold');
-                roleAdmin.classList.remove('text-gray-600', 'font-medium');
+                roleAdmin.classList.add('bg-sip-surface', 'text-sip-primary', 'shadow-sip-sm', 'font-semibold');
+                roleAdmin.classList.remove('text-sip-secondary', 'font-medium');
                 
-                rolePegawai.classList.remove('bg-white', 'text-gray-900', 'shadow-sm', 'font-semibold');
-                rolePegawai.classList.add('text-gray-600', 'font-medium');
+                rolePegawai.classList.remove('bg-sip-surface', 'text-sip-primary', 'shadow-sip-sm', 'font-semibold');
+                rolePegawai.classList.add('text-sip-secondary', 'font-medium');
                 
                 selectedRole.value = 'admin';
             });
@@ -278,6 +293,7 @@
                     Memverifikasi...
                 `;
                 btnSubmit.classList.add('opacity-80', 'cursor-not-allowed');
+                setTimeout(() => { btnSubmit.disabled = true; }, 0);
             });
         }
     });

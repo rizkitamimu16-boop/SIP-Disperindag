@@ -1,85 +1,260 @@
 ================================================================================
-PANDUAN DEPLOYMENT / HOSTING - APLIKASI SIP-PERFORMA DISPERDAGIN
+PANDUAN DEPLOYMENT & UPDATE HOSTING VIA GIT REPO - APLIKASI SIP-PERFORMA
 ================================================================================
 
 Kepada Rekan Sysadmin / Developer yang membantu hosting project ini:
-File zip ini adalah aplikasi berbasis Laravel 11/13 + MySQL. Seluruh dependensi
-(folder vendor) dan CSS hasil build (public/css/app.css) SUDAH TERMASUK di dalam zip,
-sehingga TIDAK PERLU menjalankan 'npm run build'.
+Project ini berbasis Laravel 13 + MySQL 8 (`InnoDB`, timezone `Asia/Makassar`/WITA).
+Seluruh aset frontend hasil build (`public/css/app.css`, `public/fonts/*`,
+`public/js/*`) SUDAH DIBANGUN & TERSEDIA di Git repo, sehingga di server
+TIDAK PERLU menjalankan `npm install` maupun `npm run build`.
 
-Berikut panduan singkat & checklist agar aplikasi dapat langsung berjalan lancar:
+Pilih bagian yang sesuai dengan kondisi server saat ini:
+- BAGIAN A -> UPDATE HOSTING VIA GIT (`git pull`) DARI VERSI SEBELUMNYA
+              (Data lama pegawai, absensi, kegiatan, izin, IKP, SP, dan foto/
+              dokumen lama TETAP UTUH dan masih bisa ditarik laporannya).
+- BAGIAN B -> INSTALASI BARU (`git clone`) DI SERVER / DATABASE KOSONG.
 
---------------------------------------------------------------------------------
-1. PERSYARATAN SERVER
---------------------------------------------------------------------------------
-- Versi PHP: PHP 8.3 atau 8.4 (Wajib PHP >= 8.3).
-- Ekstensi PHP Wajib: pdo_mysql, gd (atau imagick), zip, mbstring, fileinfo, curl.
-- Web Server: Nginx / Apache / LiteSpeed.
-- Database: MySQL 8.x / MariaDB 10.4+.
-- SSL / HTTPS: WAJIB AKTIF (Fitur GPS & Kamera absen di-block browser jika non-HTTPS).
-
---------------------------------------------------------------------------------
-2. DOCUMENT ROOT WEB SERVER
---------------------------------------------------------------------------------
-- Arahkan Document Root domain/subdomain langsung ke folder:
-  /public
-  (Jangan mengarahkan ke root project demi keamanan file .env dan source code).
-
---------------------------------------------------------------------------------
-3. SETUP DATABASE
---------------------------------------------------------------------------------
-- Buat database baru di MySQL/cPanel/phpMyAdmin.
-- Import file database yang sudah disediakan di root project:
-  -> database_backup.sql
-  (Atau jika memakai terminal: php artisan migrate --seed)
-
---------------------------------------------------------------------------------
-4. KONFIGURASI FILE .env
---------------------------------------------------------------------------------
-- Salin / copy file '.env.example' menjadi '.env'
-- Sesuaikan konfigurasi berikut:
-  APP_NAME="SIP-PERFORMA DISPERDAGIN"
-  APP_ENV=production
-  APP_DEBUG=false
-  APP_URL=https://nama-domain-anda.com
-
-  DB_CONNECTION=mysql
-  DB_HOST=127.0.0.1
-  DB_PORT=3306
-  DB_DATABASE=nama_database_yang_dibuat
-  DB_USERNAME=user_database
-  DB_PASSWORD=password_database
-
-- Jika memiliki akses terminal/SSH, jalankan:
-  php artisan key:generate
-  (Atau jika tidak ada SSH, isi APP_KEY dengan string base64 32 karakter).
-
---------------------------------------------------------------------------------
-5. STORAGE SYMLINK (WAJIB UNTUK FOTO ABSEN & DOKUMEN IZIN)
---------------------------------------------------------------------------------
-- Jalankan perintah terminal:
-  php artisan storage:link
-- Jika di cPanel tanpa SSH, pastikan folder:
-  storage/
-  bootstrap/cache/
-  memiliki permission tulis (chmod 775 atau 755).
-
---------------------------------------------------------------------------------
-6. CRON JOB (OTOMATISASI ALPHA JAM 12:00 WITA)
---------------------------------------------------------------------------------
-- Pasang cron job pada server / cPanel setiap menit:
-  * * * * * cd /path/ke/folder/project && php artisan schedule:run >> /dev/null 2>&1
-  (Command yang dijadwalkan adalah 'absensi:alpha' pada hari kerja jam 12:00 WITA).
-
---------------------------------------------------------------------------------
-7. KREDENSIAL LOGIN DEFAULT
---------------------------------------------------------------------------------
-- Akun Administrator:
-  Username : admin
-  Password : admin123
-
-- Akun Pegawai (23 Pegawai):
-  Username : [nama_depan].123  (Contoh: wahyunie.123, rita.123, yusuf.123)
-  Password : [nama_depan].123  (Sama dengan username masing-masing pegawai)
+================================================================================
+BAGIAN A: UPDATE HOSTING VIA GIT REPO (DATA LAMA TETAP UTUH & AMAN)
 ================================================================================
 
+PERINGATAN PENTING (WAJIB DIBACA SEBELUM MULAI):
+1. JANGAN jalankan `php artisan migrate:fresh`, `db:wipe`, atau `migrate:reset`
+   (perintah tersebut MENGHAPUS SELURUH TABEL & DATA LAMA!).
+2. JANGAN import `database_backup.sql` ke database operasional yang sudah berisi
+   data lama karena akan menimpa/merusak data yang sudah berjalan.
+3. JANGAN jalankan `git clean -fd` atau `git clean -fdx` karena berisiko
+   menghapus file lokal penting di luar tracking Git (seperti `.env`, backup,
+   atau file unggahan jika konfigurasi `.gitignore` pernah berbeda).
+4. JANGAN hapus file `.env` maupun isi folder `storage/`.
+
+Kenapa `git pull` aman untuk data & foto lama?
+- File `.env`, database MySQL, dan seluruh isi folder `storage/app/private/`,
+  `storage/app/public/`, `storage/logs/` diabaikan oleh `.gitignore`, sehingga
+  `git pull` TIDAK akan menghapus database maupun foto/dokumen pegawai lama.
+- Yang TIDAK ikut di Git repo adalah folder `vendor/` (diabaikan di `.gitignore`),
+  sehingga wajib menjalankan `composer install` setelah `git pull` karena ada
+  pembaruan dependensi & patch keamanan di `composer.lock`.
+
+--------------------------------------------------------------------------------
+A.1 BACKUP WAJIB SEBELUM `git pull` (UNTUK JAGA-JAGA ROLLBACK)
+--------------------------------------------------------------------------------
+Masuk ke SSH / Terminal cPanel lalu menuju folder project hosting:
+  cd /path/ke/folder/project
+
+1. Catat commit ID versi lama (untuk rollback cepat jika diperlukan):
+     git rev-parse --short HEAD
+
+2. Backup database MySQL operasional yang sedang berjalan:
+   - Melalui phpMyAdmin (Export SQL), ATAU via terminal:
+     mysqldump -u USER_DB -p NAMA_DB > ../backup_sebelum_update_$(date +%F_%H%M).sql
+
+3. Backup `.env` dan folder `storage/` ke luar folder project:
+     cp .env ../env_backup_$(date +%F)
+     tar -czf ../storage_backup_$(date +%F_%H%M).tar.gz storage/
+
+--------------------------------------------------------------------------------
+A.2 AKTIFKAN MODE PEMELIHARAAN & CEK STATUS GIT SERVER
+--------------------------------------------------------------------------------
+1. Aktifkan maintenance mode agar tidak ada transaksi masuk saat update:
+     php artisan down
+
+2. Cek branch aktif dan apakah ada perubahan lokal di file yang di-track Git:
+     git status
+
+   - Jika muncul `"nothing to commit, working tree clean"`: lanjut ke A.3.
+   - Jika ada file bawaan repo yang sempat terubah di server (misal `.htaccess`
+     di `public/`), simpan sementara agar `git pull` tidak bentrok/gagal:
+       git stash push -m "backup perubahan lokal server sebelum update"
+
+--------------------------------------------------------------------------------
+A.3 TARIK KODE TERBARU DARI GIT REPO & UPDATE DEPENDENCY COMPOSER
+--------------------------------------------------------------------------------
+1. Ambil update terbaru dari repo (ganti `main` jika repo memakai `master`):
+     git fetch origin
+     git pull origin main
+
+   *(Catatan jika tadi melakukan `git stash`, cek perubahan yang tersimpan dengan
+   `git stash show -p` lalu terapkan kembali hanya jika memang dibutuhkan, misal
+   aturan khusus server di `public/.htaccess`: `git stash pop`.)*
+
+2. Perbarui paket PHP sesuai `composer.lock` terbaru (WAJIB, karena `vendor/`
+   tidak disimpan di dalam Git repo):
+     composer install --no-dev --optimize-autoloader
+
+   *(Catatan jika shared hosting TIDAK punya Composer CLI: kompres folder
+   `vendor/` dari komputer lokal yang sudah menjalankan `composer install --no-dev`
+   lalu unggah & ekstrak ke root folder project di hosting.)*
+
+3. Pastikan hasil build CSS & font lokal sudah ada pasca-pull:
+   - Pastikan ada: `public/css/app.css`, `public/fonts/inter/*.woff2`,
+     `public/fonts/plus-jakarta-sans/*.woff2`, dan `public/js/sweetalert2.all.min.js`.
+   - TIDAK perlu menjalankan `npm run build`.
+
+--------------------------------------------------------------------------------
+A.4 MIGRASI FOTO & DOKUMEN LAMA AGAR TETAP BISA DIBUKA & DITARIK DI LAPORAN (WAJIB!)
+--------------------------------------------------------------------------------
+Pada versi terbaru, seluruh file privat (foto absensi, foto kegiatan, surat
+tugas, dokumen izin, dokumen SP, avatar, foto admin) diakses lewat endpoint aman
+`/media/...` yang membaca dari `storage/app/private/` (bukan `storage/app/public/`).
+
+Jika di hosting versi sebelumnya foto/dokumen tersimpan di `storage/app/public/`,
+PINDAHKAN (Copy/Move) isinya ke `storage/app/private/` dengan nama subfolder yang
+sama persis agar riwayat lama & lampiran laporan tetap terbaca:
+
+  mkdir -p storage/app/private/absensi storage/app/private/kegiatan \
+           storage/app/private/surat_tugas storage/app/private/dokumen_izin \
+           storage/app/private/surat_peringatan storage/app/private/avatars \
+           storage/app/private/admin-photos
+
+  # Salin / pindahkan jika folder sumber di storage/app/public/ ada isinya:
+  for dir in absensi kegiatan surat_tugas dokumen_izin surat_peringatan avatars admin-photos; do
+      if [ -d "storage/app/public/$dir" ] && [ "$(ls -A "storage/app/public/$dir")" ]; then
+          cp -rn "storage/app/public/$dir/." "storage/app/private/$dir/"
+      fi
+  done
+
+*(Catatan keamanan: `cp -rn` di atas menjaga tidak menimpa file yang sudah ada
+dan tetap mempertahankan cadangan sementara di `public/`. Setelah diuji lewat
+browser bahwa seluruh foto lama tampil normal di menu Monitoring Absensi, Kegiatan,
+& Izin, file sensitif di `storage/app/public/{absensi,kegiatan,surat_tugas,dokumen_izin,surat_peringatan,avatars,admin-photos}`
+sebaiknya dihapus/dipindahkan agar tidak bisa diakses publik tanpa login.)*
+
+--------------------------------------------------------------------------------
+A.5 SESUAIKAN `.env` PRODUKSI (TANPA MENGHAPUS `APP_KEY` & KREDENSIAL DB)
+--------------------------------------------------------------------------------
+Buka `.env` di hosting (`nano .env` atau File Manager). PERTAHANKAN `APP_KEY`,
+`DB_DATABASE`, `DB_USERNAME`, dan `DB_PASSWORD` yang sudah ada agar sesi & data
+tidak bermasalah, lalu pastikan pengaturan berikut sudah sesuai:
+
+  APP_ENV=production
+  APP_DEBUG=false
+  APP_URL=https://domain-resmi-anda.go.id
+  APP_TIMEZONE=Asia/Makassar
+  APP_LOCALE=id
+
+  # Wajib true karena aplikasi berjalan di HTTPS agar cookie login aman:
+  SESSION_SECURE_COOKIE=true
+
+  # Rotasi log harian agar disk hosting tidak penuh:
+  LOG_STACK=daily
+  LOG_LEVEL=warning
+
+  # Gunakan sync di shared hosting tanpa worker Supervisor agar email langsung terkirim:
+  QUEUE_CONNECTION=sync
+
+  # Kosongkan jika tanpa reverse proxy, atau isi IP reverse proxy tepercaya (mis. 127.0.0.1):
+  TRUSTED_PROXIES=
+
+  # Konfigurasi Email SMTP (wajib agar aktivasi pegawai baru & reset sandi terkirim):
+  MAIL_MAILER=smtp
+  MAIL_HOST=smtp.domain-anda.com
+  MAIL_PORT=587
+  MAIL_USERNAME=email-resmi@domain-anda.com
+  MAIL_PASSWORD=password-email-smtp
+  MAIL_FROM_ADDRESS="email-resmi@domain-anda.com"
+  MAIL_FROM_NAME="${APP_NAME}"
+
+--------------------------------------------------------------------------------
+A.6 JALANKAN MIGRASI SKEMA DATABASE (TANPA MENGHAPUS DATA LAMA)
+--------------------------------------------------------------------------------
+Jalankan perintah migrasi inkremental:
+
+  php artisan migrate --force
+
+Perintah ini HANYA menambahkan tabel dan kolom baru yang belum ada (misalnya
+`riwayat_jadwal_pegawai`, `approval_logs`, `hari_libur`, `riwayat_reset_sp`,
+`notifications`, serta kolom jadwal/audit/siklus SP), dan TIDAK menghapus data
+pegawai, absensi, izin, laporan kegiatan, IKP, maupun SP lama.
+
+Kemudian bersihkan cache lama, bangun cache baru, perbaiki permission, dan
+aktifkan kembali aplikasi:
+
+  chmod -R 775 storage bootstrap/cache
+  php artisan optimize:clear
+  php artisan config:cache
+  php artisan route:cache
+  php artisan view:cache
+  php artisan up
+
+--------------------------------------------------------------------------------
+A.7 PASTIKAN CRON JOB TERPASANG
+--------------------------------------------------------------------------------
+Pastikan Cron Job di cPanel / crontab server berjalan setiap menit (`* * * * *`):
+
+  * * * * * cd /path/ke/folder/project && php artisan schedule:run >> /dev/null 2>&1
+
+Jadwal otomatis yang dijalankan Laravel Scheduler:
+- `absensi:alpha` (10:00–20:00 WITA): penandaan Alpha otomatis berbasis shift.
+- `sip:backup --keep=14` (01:00 WITA): backup harian database MySQL + `storage/app/private/`.
+
+--------------------------------------------------------------------------------
+A.8 VERIFIKASI PASCA-UPDATE (WAJIB DICEK)
+--------------------------------------------------------------------------------
+1. Login sebagai Administrator -> buka menu **Pengaturan Sistem**:
+   - Pastikan **Jam Masuk / Pulang** resmi SKPD benar (bukan jam uji coba).
+   - Pastikan **Telepon Kantor**, **Titik Koordinat GPS**, **Radius**,
+     **Data Kepala Dinas Penandatangan SP**, dan **Hari Libur Resmi** sesuai.
+2. Buka **Monitoring Absensi** tanggal-tanggal lama & cek **Foto Masuk/Pulang**
+   masih bisa dibuka melalui `/media/...`.
+3. Buka **Laporan Kegiatan** & **Persetujuan Izin** -> uji revisi/upload foto
+   (otomatis terkompresi di browser & server) serta pembukaan lampiran lama.
+4. Buka **Pusat Laporan** -> uji tarik **Ekspor Excel** dan **Ekspor PDF** untuk
+   periode bulan-bulan sebelumnya.
+
+--------------------------------------------------------------------------------
+A.9 JIKA PERLU ROLLBACK DARURAT
+--------------------------------------------------------------------------------
+Jika setelah update terjadi kendala fatal dan harus kembali ke versi sebelum update:
+  php artisan down
+  git checkout <COMMIT_ID_LAMA_DARI_LANGKAH_A1>
+  composer install --no-dev --optimize-autoloader
+  # Restore database hanya jika diperlukan dari file backup A.1:
+  # mysql -u USER_DB -p NAMA_DB < ../backup_sebelum_update_XXXX.sql
+  php artisan optimize:clear
+  php artisan config:cache && php artisan route:cache && php artisan view:cache
+  php artisan up
+
+================================================================================
+BAGIAN B: INSTALASI BARU VIA GIT REPO (SERVER / DATABASE KOSONG)
+================================================================================
+
+1. PERSYARATAN SERVER:
+   - PHP >= 8.3 dengan ekstensi: pdo_mysql, gd, zip, mbstring, fileinfo, curl,
+     bcmath, intl, dom, xml.
+   - `php.ini`: `upload_max_filesize=10M`, `post_max_size=12M`, `memory_limit=256M`.
+   - Web Server: Nginx / Apache / LiteSpeed dengan **Document Root diarahkan ke `/public`**.
+   - Database: MySQL 8.0+ / MariaDB 10.4+ (`utf8mb4_unicode_ci`).
+   - SSL / HTTPS: **WAJIB AKTIF** (Kamera & GPS diblokir browser jika non-HTTPS).
+
+2. CLONE REPO & INSTALL DEPENDENCY:
+   git clone <URL_GIT_REPO_ANDA> aplikasi-disperindag
+   cd aplikasi-disperindag
+   composer install --no-dev --optimize-autoloader
+   chmod -R 775 storage bootstrap/cache
+
+3. SETUP `.env` & DATABASE AWAL:
+   - Buat database baru & user database non-root di MySQL/cPanel.
+   - Salin `.env.example` menjadi `.env`:
+       cp .env.example .env
+   - Isi konfigurasi `DB_*`, `APP_URL`, `SESSION_SECURE_COOKIE=true`, `MAIL_*`.
+   - Jalankan:
+       php artisan key:generate
+       php artisan migrate --force
+   - Jika ingin mengisi data awal, import file SQL backup bersih terbaru ATAU
+     jalankan seeder (`php artisan db:seed`).
+
+4. CRON JOB & CACHE:
+   - Pasang cron `* * * * * cd /path/ke/project && php artisan schedule:run >> /dev/null 2>&1`.
+   - Jalankan `php artisan config:cache && php artisan route:cache && php artisan view:cache`.
+
+5. KEBIJAKAN AKUN, KATA SANDI & REFERENSI DOKUMENTASI:
+   - Demi keamanan operasional, kredensial default tidak dicantumkan di berkas ini.
+   - Akun pegawai baru dan reset kata sandi menggunakan tautan aktivasi sekali pakai
+     (`/password/setup/{token}`, berlaku 60 menit) ke email kedinasan.
+   - Referensi lengkap tersedia di folder `docs/`:
+     * `docs/PANDUAN_INSTALASI_DAN_KONFIGURASI_PRODUKSI.md`
+     * `docs/SOP_BACKUP_DAN_RESTORE.md`
+     * `docs/RUNBOOK_PENANGANAN_ERROR.md`
+     * `docs/SOP_SERAH_TERIMA_ADMINISTRATOR.md`
+================================================================================

@@ -1,9 +1,419 @@
 @import 'tailwindcss';
+@import './fonts.css';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
+@source "../views";
+@source "../../app";
+@source "../../public/js";
+@source "../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views";
+
+/* =====================================================================
+ * SIP-PERFORMA DESIGN TOKEN FOUNDATION (STITCH DESIGN SYSTEM - FASE 3.2)
+ * ===================================================================== */
+:root {
+    /* Brand Primary */
+    --sip-primary: #2962FF;
+    --sip-primary-hover: #1D4ED8;
+    --sip-primary-active: #172554;
+    --sip-primary-soft: #EFF6FF;
+    --sip-primary-border: #BFDBFE;
+
+    /* Brand Accent */
+    --sip-accent: #38BDF8;
+    --sip-accent-soft: #F0F9FF;
+
+    /* Background & Surfaces */
+    --sip-canvas: #F9F9FF;
+    --sip-surface: #FFFFFF;
+    --sip-container: #F0F3FF;
+    --sip-container-secondary: #E8EEFF;
+    --sip-container-tertiary: #DDE5FC;
+
+    /* Typography Colors */
+    --sip-text-primary: #0F172A;
+    --sip-text-secondary: #475569;
+    --sip-text-muted: #64748B;
+
+    /* Border */
+    --sip-border: rgba(226, 232, 240, 0.85);
+
+    /* Sidebar Theme (Opsi A - Deep Royal Navy) */
+    --sip-sidebar: #172554;
+    --sip-sidebar-active: #2962FF;
+    --sip-sidebar-accent: #38BDF8;
+
+    /* Semantic Status (Success, Warning, Danger, Info) */
+    --sip-success: #059669;
+    --sip-success-soft: #ECFDF5;
+    --sip-success-text: #047857;
+    --sip-success-border: rgba(167, 243, 208, 0.85);
+
+    --sip-warning: #D97706;
+    --sip-warning-soft: #FFFBEB;
+    --sip-warning-text: #B45309;
+    --sip-warning-border: rgba(253, 230, 138, 0.85);
+
+    --sip-danger: #DC2626;
+    --sip-danger-soft: #FEF2F2;
+    --sip-danger-text: #B91C1C;
+    --sip-danger-border: rgba(254, 202, 202, 0.85);
+
+    --sip-info: #0284C7;
+    --sip-info-soft: #F0F9FF;
+    --sip-info-text: #0369A1;
+    --sip-info-border: rgba(186, 230, 253, 0.9);
+
+    /* Keputusan Konteks Spesifik (Sakit & Kabid) */
+    --sip-sakit-bg: var(--sip-info-soft);
+    --sip-sakit-text: var(--sip-info-text);
+    --sip-sakit-border: var(--sip-info-border);
+
+    --sip-kabid-bg: var(--sip-primary-soft);
+    --sip-kabid-text: var(--sip-primary-hover);
+    --sip-kabid-border: var(--sip-primary-border);
+
+    /* Radius Scale */
+    --sip-radius-8: 8px;
+    --sip-radius-12: 12px;
+    --sip-radius-16: 16px;
+    --sip-radius-20: 20px;
+    --sip-radius-24: 24px;
+    --sip-radius-pill: 9999px;
+
+    /* Shadow Scale (Ringan & Halus) */
+    --sip-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --sip-shadow-md: 0 2px 10px -3px rgba(15, 23, 42, 0.05), 0 1px 3px -2px rgba(15, 23, 42, 0.03);
+    --sip-shadow-lg: 0 12px 32px -8px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+
+    /* Typography Scale (Inter & Plus Jakarta Sans Lokal) */
+    --sip-text-heading-size: 1.5rem;
+    --sip-text-heading-lh: 1.25;
+    --sip-text-subheading-size: 1rem;
+    --sip-text-subheading-lh: 1.375;
+    --sip-text-body-size: 0.875rem;
+    --sip-text-body-lh: 1.5;
+    --sip-text-label-size: 0.75rem;
+    --sip-text-label-lh: 1.333;
+    --sip-text-caption-size: 0.6875rem;
+    --sip-text-caption-lh: 1.35;
+    --sip-text-stat-size: 2rem;
+    --sip-text-stat-lh: 1.1;
+}
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Inter', sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    --font-mono: 'Inter', sans-serif;
+    --font-serif: 'Times New Roman', Times, serif;
+}
+
+/* Integrasi Tailwind v4 CSS-first tanpa duplikasi CSS variables */
+@theme inline {
+    --color-sip-primary: var(--sip-primary);
+    --color-sip-primary-hover: var(--sip-primary-hover);
+    --color-sip-primary-active: var(--sip-primary-active);
+    --color-sip-primary-soft: var(--sip-primary-soft);
+    --color-sip-primary-border: var(--sip-primary-border);
+
+    --color-sip-accent: var(--sip-accent);
+    --color-sip-accent-soft: var(--sip-accent-soft);
+
+    --color-sip-canvas: var(--sip-canvas);
+    --color-sip-surface: var(--sip-surface);
+    --color-sip-container: var(--sip-container);
+    --color-sip-container-secondary: var(--sip-container-secondary);
+    --color-sip-container-tertiary: var(--sip-container-tertiary);
+
+    --color-sip-ink: var(--sip-text-primary);
+    --color-sip-secondary: var(--sip-text-secondary);
+    --color-sip-muted: var(--sip-text-muted);
+    --color-sip-subtle: var(--sip-border);
+
+    --color-sip-sidebar: var(--sip-sidebar);
+    --color-sip-sidebar-active: var(--sip-sidebar-active);
+    --color-sip-sidebar-accent: var(--sip-sidebar-accent);
+
+    --color-sip-success: var(--sip-success);
+    --color-sip-success-soft: var(--sip-success-soft);
+    --color-sip-success-text: var(--sip-success-text);
+    --color-sip-success-border: var(--sip-success-border);
+
+    --color-sip-warning: var(--sip-warning);
+    --color-sip-warning-soft: var(--sip-warning-soft);
+    --color-sip-warning-text: var(--sip-warning-text);
+    --color-sip-warning-border: var(--sip-warning-border);
+
+    --color-sip-danger: var(--sip-danger);
+    --color-sip-danger-soft: var(--sip-danger-soft);
+    --color-sip-danger-text: var(--sip-danger-text);
+    --color-sip-danger-border: var(--sip-danger-border);
+
+    --color-sip-info: var(--sip-info);
+    --color-sip-info-soft: var(--sip-info-soft);
+    --color-sip-info-text: var(--sip-info-text);
+    --color-sip-info-border: var(--sip-info-border);
+
+    --radius-sip-8: var(--sip-radius-8);
+    --radius-sip-12: var(--sip-radius-12);
+    --radius-sip-16: var(--sip-radius-16);
+    --radius-sip-20: var(--sip-radius-20);
+    --radius-sip-24: var(--sip-radius-24);
+    --radius-sip-pill: var(--sip-radius-pill);
+
+    --shadow-sip-sm: var(--sip-shadow-sm);
+    --shadow-sip-md: var(--sip-shadow-md);
+    --shadow-sip-lg: var(--sip-shadow-lg);
+}
+
+@layer components {
+    .sip-heading {
+        font-family: var(--font-display);
+        font-size: var(--sip-text-heading-size);
+        line-height: var(--sip-text-heading-lh);
+        font-weight: 700;
+        color: var(--sip-text-primary);
+    }
+
+    .sip-subheading {
+        font-family: var(--font-display);
+        font-size: var(--sip-text-subheading-size);
+        line-height: var(--sip-text-subheading-lh);
+        font-weight: 700;
+        color: var(--sip-text-primary);
+    }
+
+    .sip-body {
+        font-size: var(--sip-text-body-size);
+        line-height: var(--sip-text-body-lh);
+        color: var(--sip-text-secondary);
+    }
+
+    .sip-label {
+        font-size: var(--sip-text-label-size);
+        line-height: var(--sip-text-label-lh);
+        font-weight: 600;
+        color: var(--sip-text-secondary);
+    }
+
+    .sip-caption {
+        font-size: var(--sip-text-caption-size);
+        line-height: var(--sip-text-caption-lh);
+        font-weight: 500;
+        color: var(--sip-text-muted);
+    }
+
+    .sip-stat-value {
+        font-family: var(--font-display);
+        font-size: var(--sip-text-stat-size);
+        line-height: var(--sip-text-stat-lh);
+        font-weight: 800;
+        color: var(--sip-text-primary);
+        letter-spacing: -0.025em;
+    }
+
+    .sip-card {
+        background-color: var(--sip-surface);
+        border: 1px solid var(--sip-border);
+        border-radius: var(--sip-radius-16);
+        box-shadow: var(--sip-shadow-sm);
+    }
+
+    .sip-card-soft {
+        background-color: var(--sip-container);
+        border: 1px solid var(--sip-border);
+        border-radius: var(--sip-radius-16);
+    }
+
+    .sip-btn-primary {
+        background-color: var(--sip-primary);
+        color: #FFFFFF;
+        border-radius: var(--sip-radius-12);
+        box-shadow: var(--sip-shadow-sm);
+        font-weight: 600;
+        transition: background-color .15s, box-shadow .15s;
+    }
+
+    .sip-btn-primary:hover {
+        background-color: var(--sip-primary-hover);
+    }
+
+    .sip-btn-primary:active {
+        background-color: var(--sip-primary-active);
+    }
+
+    .sip-btn-secondary {
+        background-color: var(--sip-surface);
+        color: var(--sip-text-secondary);
+        border: 1px solid var(--sip-border);
+        border-radius: var(--sip-radius-12);
+        box-shadow: var(--sip-shadow-sm);
+        font-weight: 600;
+        transition: background-color .15s, color .15s, border-color .15s;
+    }
+
+    .sip-btn-secondary:hover {
+        background-color: var(--sip-container);
+        color: var(--sip-text-primary);
+    }
+
+    .sip-btn-danger {
+        background-color: var(--sip-danger-soft);
+        color: var(--sip-danger-text);
+        border: 1px solid var(--sip-danger-border);
+        border-radius: var(--sip-radius-12);
+        font-weight: 600;
+        transition: background-color .15s, color .15s;
+    }
+
+    .sip-btn-danger:hover {
+        background-color: var(--sip-danger);
+        color: #FFFFFF;
+    }
+
+    .sip-badge-success {
+        background-color: var(--sip-success-soft);
+        color: var(--sip-success-text);
+        border: 1px solid var(--sip-success-border);
+        border-radius: var(--sip-radius-pill);
+    }
+
+    .sip-badge-warning {
+        background-color: var(--sip-warning-soft);
+        color: var(--sip-warning-text);
+        border: 1px solid var(--sip-warning-border);
+        border-radius: var(--sip-radius-pill);
+    }
+
+    .sip-badge-danger {
+        background-color: var(--sip-danger-soft);
+        color: var(--sip-danger-text);
+        border: 1px solid var(--sip-danger-border);
+        border-radius: var(--sip-radius-pill);
+    }
+
+    .sip-badge-info {
+        background-color: var(--sip-info-soft);
+        color: var(--sip-info-text);
+        border: 1px solid var(--sip-info-border);
+        border-radius: var(--sip-radius-pill);
+    }
+
+    .sip-badge-sakit {
+        background-color: var(--sip-sakit-bg);
+        color: var(--sip-sakit-text);
+        border: 1px solid var(--sip-sakit-border);
+        border-radius: var(--sip-radius-pill);
+    }
+
+    .sip-badge-kabid {
+        background-color: var(--sip-kabid-bg);
+        color: var(--sip-kabid-text);
+        border: 1px solid var(--sip-kabid-border);
+        border-radius: var(--sip-radius-12);
+    }
+}
+
+body {
+    font-family: var(--font-sans);
+}
+
+.swal2-popup {
+    font-family: var(--font-sans) !important;
+}
+
+.swal2-title {
+    font-family: var(--font-display) !important;
+}
+
+.admin-section,
+.pegawai-section {
+    display: none;
+}
+
+.admin-section.active,
+.pegawai-section.active {
+    display: block;
+}
+
+.admin-nav-item,
+.pegawai-nav-item {
+    font-family: var(--font-sans);
+    color: rgba(226, 232, 240, 0.88);
+    border-radius: var(--sip-radius-12);
+    align-items: center;
+    padding: .625rem .875rem;
+    font-size: .875rem;
+    font-weight: 500;
+    transition: background-color .15s, color .15s, box-shadow .15s;
+    display: flex;
+    position: relative;
+    border: none !important;
+}
+
+.admin-nav-item svg,
+.pegawai-nav-item svg {
+    color: rgba(148, 163, 184, 0.9);
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    transition: color .15s;
+}
+
+.admin-nav-item:not(.active):hover,
+.pegawai-nav-item:not(.active):hover {
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.admin-nav-item:not(.active):hover svg,
+.pegawai-nav-item:not(.active):hover svg {
+    color: var(--sip-sidebar-accent);
+}
+
+.admin-nav-item.active,
+.pegawai-nav-item.active {
+    color: #fff !important;
+    background-color: var(--sip-sidebar-active) !important;
+    box-shadow: 0 4px 12px -2px rgba(41, 98, 255, 0.42) !important;
+    border: none !important;
+    font-weight: 600 !important;
+}
+
+.admin-nav-item.active svg,
+.pegawai-nav-item.active svg {
+    color: #fff !important;
+    filter: none !important;
+}
+
+.min-w-0 {
+    min-width: 0px !important;
+}
+
+@keyframes sipEnter {
+    from {
+        opacity: var(--sip-enter-opacity, 1);
+        transform: scale(var(--sip-enter-scale, 1));
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.animate-in {
+    animation: sipEnter var(--tw-duration, 150ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.fade-in {
+    --sip-enter-opacity: 0;
+}
+
+.zoom-in,
+.zoom-in-95 {
+    --sip-enter-scale: 0.95;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-in {
+        animation: none;
+    }
 }

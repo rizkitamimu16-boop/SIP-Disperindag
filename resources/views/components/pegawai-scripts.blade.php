@@ -26,11 +26,13 @@
         currentPresensiType = type || 'masuk';
         const modal = document.getElementById('modalPresensiKehadiran');
         const title = document.getElementById('modalPresensiTitle');
+
         if (title) {
             title.textContent = currentPresensiType === 'pulang'
                 ? 'Presensi Kehadiran Absen Pulang'
                 : 'Presensi Kehadiran Absen Datang';
         }
+
         if (modal) {
             modal.classList.remove('hidden');
             syncLocation(); // Auto-sync GPS
@@ -160,7 +162,7 @@
     function captureLiveSnapshot() {
         const video = document.getElementById('videoPresensiLive');
         if (!video || !video.videoWidth) {
-            Swal.fire('Perhatian', 'Kamera belum siap. Silakan tunggu 1 detik atau gunakan kamera bawaan.', 'warning');
+            Swal.fire({ icon: 'warning', title: 'Perhatian', text: 'Kamera belum siap. Silakan tunggu 1 detik atau gunakan kamera bawaan.', confirmButtonColor: '#2962FF' });
             return;
         }
 
@@ -208,7 +210,7 @@
 
         if (statusText) {
             statusText.textContent = 'Foto wajah tersimpan ✓';
-            statusText.className = 'text-[11px] font-bold text-emerald-700';
+            statusText.className = 'text-[11px] font-bold text-sip-success-text';
         }
 
         stopLiveCamera();
@@ -248,14 +250,14 @@
         var boxHeight = (textLines.length * lineHeight) + (boxPadding * 2);
 
         // Kotak latar belakang transparan
-        ctx.fillStyle = "rgba(15, 35, 63, 0.90)";
+        ctx.fillStyle = "rgba(23, 37, 84, 0.92)";
         ctx.fillRect(0, canvasHeight - boxHeight, canvasWidth, boxHeight);
 
         var accentWidth = Math.max(6, canvasWidth * 0.012);
         ctx.fillStyle = "#38bdf8";
         ctx.fillRect(0, canvasHeight - boxHeight, accentWidth, boxHeight);
 
-        ctx.font = "bold " + fontSize + "px Arial, sans-serif";
+        ctx.font = "bold " + fontSize + "px Inter, sans-serif";
         var paddingLeft = accentWidth + (canvasWidth * 0.025);
 
         for (var i = 0; i < textLines.length; i++) {
@@ -327,14 +329,14 @@
 
             if (statusText) {
                 statusText.textContent = 'Foto tersimpan (OK ✓)';
-                statusText.className = 'text-[11px] font-bold text-emerald-700';
+                statusText.className = 'text-[11px] font-bold text-sip-success-text';
             }
 
             URL.revokeObjectURL(objectUrl);
         };
         img.onerror = function() {
             URL.revokeObjectURL(objectUrl);
-            Swal.fire('Error', 'Gagal memuat foto. Format file mungkin tidak didukung.', 'error');
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Gagal memuat foto. Format file mungkin tidak didukung.', confirmButtonColor: '#2962FF' });
         };
         img.src = objectUrl;
     }
@@ -379,28 +381,27 @@
                 if (banner && title && subtitle && badge && iconBox) {
                     badge.classList.remove('hidden');
                     if (distance <= maxRadius) {
-                        banner.className = 'rounded-xl border border-emerald-300 bg-emerald-50/70 p-3.5 flex items-center justify-between';
-                        iconBox.className = 'w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0';
+                        banner.className = 'rounded-sip-12 border border-sip-success-border bg-sip-success-soft/80 p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2';
+                        iconBox.className = 'w-8 h-8 rounded-full bg-emerald-100 text-sip-success-text flex items-center justify-center shrink-0';
                         title.textContent = `Radius Lokasi Valid (${distance} meter)`;
-                        title.className = 'text-xs sm:text-sm font-bold text-emerald-900';
+                        title.className = 'text-xs sm:text-sm font-bold text-sip-success-text';
                         subtitle.textContent = `Posisi terdeteksi di area Kantor (Radius aman < ${maxRadius}m)`;
                         subtitle.className = 'text-[11px] text-emerald-700';
-                        badge.className = 'bg-emerald-600 text-white text-xs font-black px-3 py-1 rounded-full shadow-xs tracking-wider';
+                        badge.className = 'bg-emerald-600 text-white text-xs font-black px-3 py-1 rounded-full shadow-sip-sm tracking-wider shrink-0';
                         badge.textContent = 'VALID';
                     } else {
-                        banner.className = 'rounded-xl border border-red-300 bg-red-50/70 p-3.5 flex items-center justify-between';
-                        iconBox.className = 'w-8 h-8 rounded-full bg-red-100 text-red-700 flex items-center justify-center shrink-0';
+                        banner.className = 'rounded-sip-12 border border-sip-danger-border bg-sip-danger-soft/80 p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2';
+                        iconBox.className = 'w-8 h-8 rounded-full bg-red-100 text-sip-danger-text flex items-center justify-center shrink-0';
                         title.textContent = `Di Luar Radius Kantor (${distance} meter)`;
-                        title.className = 'text-xs sm:text-sm font-bold text-red-900';
+                        title.className = 'text-xs sm:text-sm font-bold text-sip-danger-text';
                         subtitle.textContent = `Maksimal ${maxRadius} meter dari titik koordinat kantor!`;
                         subtitle.className = 'text-[11px] text-red-700';
-                        badge.className = 'bg-red-600 text-white text-xs font-black px-3 py-1 rounded-full shadow-xs tracking-wider';
+                        badge.className = 'bg-red-600 text-white text-xs font-black px-3 py-1 rounded-full shadow-sip-sm tracking-wider shrink-0';
                         badge.textContent = 'TOLAK';
                     }
                 }
                 
-                // Redraw watermark photo with updated GPS coordinates
-                applyWatermark();
+                // Koordinat diperbarui di banner GPS (tidak perlu redraw manual terpisah)
             }
 
             function errorHigh(err) {
@@ -418,23 +419,23 @@
                 } else if (err.code === 3) {
                     errMsg = 'Waktu pencarian lokasi habis (Timeout). Coba cari area yang sedikit lebih terbuka.';
                 }
-                Swal.fire('Gagal!', errMsg + ' [Code: ' + err.code + ' - ' + err.message + ']', 'error');
+                Swal.fire({ icon: 'error', title: 'Gagal!', text: errMsg + ' [Code: ' + err.code + ' - ' + err.message + ']', confirmButtonColor: '#2962FF' });
             }
 
             navigator.geolocation.getCurrentPosition(success, errorHigh, optionsHigh);
         } else {
             if (syncIcon) syncIcon.classList.remove('animate-spin');
-            Swal.fire('Error', 'Browser Anda tidak mendukung deteksi Geolocation.', 'error');
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Browser Anda tidak mendukung deteksi Geolocation.', confirmButtonColor: '#2962FF' });
         }
     }
 
     function konfirmasiPresensi() {
         if (!currentPhotoBase64) {
-            Swal.fire('Perhatian', 'Harap ambil/unggah foto wajah Anda terlebih dahulu!', 'warning');
+            Swal.fire({ icon: 'warning', title: 'Perhatian', text: 'Harap ambil/unggah foto wajah Anda terlebih dahulu!', confirmButtonColor: '#2962FF' });
             return;
         }
         if (!currentLat || !currentLng) {
-            Swal.fire('Perhatian', 'Lokasi GPS belum disinkronkan. Tekan tombol "Sinkronkan GPS Sekarang".', 'warning');
+            Swal.fire({ icon: 'warning', title: 'Perhatian', text: 'Lokasi GPS belum disinkronkan. Tekan tombol "Sinkronkan GPS Sekarang".', confirmButtonColor: '#2962FF' });
             return;
         }
 
@@ -450,6 +451,8 @@
             }
         });
 
+        const jenisKehadiran = 'reguler';
+
         fetch('{{ route("pegawai.absensi.record") }}', {
             method: 'POST',
             headers: {
@@ -461,7 +464,8 @@
                 type: type,
                 latitude: currentLat,
                 longitude: currentLng,
-                photo: currentPhotoBase64
+                photo: currentPhotoBase64,
+                jenis_kehadiran: jenisKehadiran
             })
         })
         .then(async res => {
@@ -471,6 +475,7 @@
                     title: 'Berhasil!',
                     text: data.message || 'Presensi berhasil dicatat!',
                     icon: 'success',
+                    confirmButtonColor: '#2962FF',
                     confirmButtonText: 'Tutup'
                 }).then(() => {
                     closePresensiModal();
@@ -478,12 +483,12 @@
                 });
             } else {
                 const errorMsg = (data && data.message) ? data.message : 'Gagal merekam presensi. Pastikan Anda berada dalam radius kantor dan jam kerja.';
-                Swal.fire('Gagal!', errorMsg, 'error');
+                Swal.fire({ icon: 'error', title: 'Gagal!', text: errorMsg, confirmButtonColor: '#2962FF' });
             }
         })
         .catch(err => {
             console.error(err);
-            Swal.fire('Error!', 'Terjadi kendala jaringan saat memproses presensi. Silakan periksa koneksi internet Anda.', 'error');
+            Swal.fire({ icon: 'error', title: 'Error!', text: 'Terjadi kendala jaringan saat memproses presensi. Silakan periksa koneksi internet Anda.', confirmButtonColor: '#2962FF' });
         });
     }
 
@@ -580,6 +585,25 @@
             const file = input.files[0];
             const status = document.getElementById('suratTugasStatus');
             const thumb = document.getElementById('suratTugasThumb');
+            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+
+            if (isPdf) {
+                if (status) {
+                    const sizeKb = Math.round(file.size / 1024);
+                    status.textContent = `${file.name} (${sizeKb} KB) ✓ PDF Siap`;
+                    status.className = 'text-[11px] font-semibold text-emerald-600 truncate max-w-[160px]';
+                }
+                if (thumb) {
+                    thumb.innerHTML = `
+                        <div class="w-full h-full bg-red-100 text-red-600 flex flex-col items-center justify-center p-1 rounded-xl">
+                            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd"/></svg>
+                            <span class="text-[9px] font-bold mt-0.5">PDF</span>
+                        </div>
+                    `;
+                }
+                return;
+            }
+
             if (status) {
                 status.textContent = 'Mengompresi berkas...';
                 status.className = 'text-[11px] font-semibold text-sky-600 animate-pulse';
@@ -640,53 +664,7 @@
         }
     });
 
-    function submitKegiatan(e) {
-        e.preventDefault();
-        const jam = document.getElementById('kegiatanJam').value;
-        const nama = document.getElementById('kegiatanNama').value;
-        const desc = document.getElementById('kegiatanDeskripsi').value;
-
-        // Tambahkan baris baru ke tabel kegiatan jika ada
-        const tbody = document.getElementById('tabelKegiatanBody');
-        if (tbody) {
-            const newRow = document.createElement('tr');
-            newRow.className = 'hover:bg-slate-50/70 transition bg-sky-50/30 animate-pulse';
-            newRow.innerHTML = `
-                <td class="p-3.5 font-medium whitespace-nowrap">
-                    <p class="font-bold text-gray-900">Hari Ini (Baru)</p>
-                    <p class="text-[11px] text-gray-500">${jam || '09:00 - 11:30'}</p>
-                </td>
-                <td class="p-3.5">
-                    <span class="font-bold text-gray-900 block">${nama || 'Kegiatan Kantor'}</span>
-                    <span class="text-[11px] text-slate-500">Staf PPPK</span>
-                </td>
-                <td class="p-3.5 max-w-xs">
-                    <p class="truncate font-medium text-gray-700">${desc || '-'}</p>
-                </td>
-                <td class="p-3.5 text-center whitespace-nowrap">
-                    <span class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-semibold border border-emerald-200">
-                        <span>Terlampir</span>
-                    </span>
-                </td>
-                <td class="p-3.5 whitespace-nowrap">
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5 animate-pulse"></span>
-                        Menunggu Review
-                    </span>
-                </td>
-                <td class="p-3.5 text-center whitespace-nowrap">
-                    <button type="button" onclick="alert('Laporan kegiatan baru terkirim dan menunggu verifikasi atasan.')" class="text-[#0D2240] hover:text-sky-700 font-bold hover:underline cursor-pointer">
-                        Detail
-                    </button>
-                </td>
-            `;
-            tbody.insertBefore(newRow, tbody.firstChild);
-        }
-
-        alert(`Laporan Kegiatan "${nama}" berhasil dikirim ke Subkoordinator untuk penilaian produktivitas harian!`);
-        closeKegiatanModal();
-        document.getElementById('formModalKegiatan').reset();
-    }
+    // Submit form laporan kegiatan langsung ke backend Laravel (tanpa mock baris tabel)
 
     // 4. Inisialisasi Chart.js Kinerja dengan Perlindungan Destroy
     let chartRadarInstance = null;
@@ -708,19 +686,19 @@
                     datasets: [{
                         label: 'Capaian Anda',
                         data: {!! json_encode($chartRadarData ?? [0, 0, 0]) !!},
-                        backgroundColor: 'rgba(13, 34, 64, 0.2)',
-                        borderColor: '#0D2240',
+                        backgroundColor: 'rgba(41, 98, 255, 0.2)',
+                        borderColor: '#2962FF',
                         borderWidth: 2.5,
-                        pointBackgroundColor: '#0D2240',
+                        pointBackgroundColor: '#2962FF',
                         pointBorderColor: '#FFFFFF',
                         pointHoverBackgroundColor: '#FFFFFF',
-                        pointHoverBorderColor: '#0D2240',
+                        pointHoverBorderColor: '#2962FF',
                         pointRadius: 4
                     }, {
                         label: 'Standar Minimal SKPD',
                         data: [80, 80, 80],
-                        backgroundColor: 'rgba(239, 68, 68, 0.05)',
-                        borderColor: '#EF4444',
+                        backgroundColor: 'rgba(220, 38, 38, 0.05)',
+                        borderColor: '#DC2626',
                         borderWidth: 1.5,
                         borderDash: [4, 4],
                         pointRadius: 0
@@ -731,9 +709,9 @@
                     maintainAspectRatio: false,
                     scales: {
                         r: {
-                            min: 50,
+                            min: 0,
                             max: 100,
-                            ticks: { stepSize: 10, font: { size: 10 } },
+                            ticks: { stepSize: 20, font: { size: 10 } },
                             pointLabels: { font: { size: 11, weight: 'bold' } }
                         }
                     },
@@ -760,12 +738,12 @@
                     datasets: [{
                         label: 'Indeks Kinerja',
                         data: {!! json_encode($chartTrendData ?? [0, 0, 0, 0, 0, 0]) !!},
-                        borderColor: '#0D2240',
-                        backgroundColor: 'rgba(13, 34, 64, 0.08)',
+                        borderColor: '#2962FF',
+                        backgroundColor: 'rgba(41, 98, 255, 0.10)',
                         borderWidth: 2.5,
                         fill: true,
                         tension: 0.35,
-                        pointBackgroundColor: '#0D2240',
+                        pointBackgroundColor: '#2962FF',
                         pointBorderColor: '#FFFFFF',
                         pointBorderWidth: 2,
                         pointRadius: 5,
@@ -787,10 +765,10 @@
                     },
                     scales: {
                         y: {
-                            min: 70,
+                            min: 0,
                             max: 100,
                             grid: { color: '#F1F5F9' },
-                            ticks: { font: { size: 11 } }
+                            ticks: { stepSize: 20, font: { size: 11 } }
                         },
                         x: {
                             grid: { display: false },
@@ -903,161 +881,8 @@
         document.getElementById('modalFotoLaporan').classList.remove('hidden');
     }
 
-    // Database Lampiran untuk Pegawai
-    const lampiranDatabasePegawai = {
-        'cuti_tahunan': {
-            tipe: 'sk_cuti',
-            jenis: 'SK Cuti Tahunan',
-            badge: 'SK Cuti Sah',
-            judulDokumen: 'SURAT KEPUTUSAN PEMBERIAN CUTI TAHUNAN',
-            nomorSurat: '800/DISPERDAGIN/SK-CUTI/035/VIII/2026',
-            pegawai: 'Rani Ayu Pratiwi',
-            nip: '19950620 202203 2 007',
-            pangkat: 'Pengatur / II/c',
-            jabatan: 'Staf PPPK / Petugas Pemantau Pasar',
-            bidang: 'Perdagangan',
-            tanggal: '18 – 19 Agustus 2026 (2 Hari Kerja)',
-            alasan: 'Keperluan keluarga tahunan dan pemenuhan hak cuti resmi pegawai.',
-            dasar: 'Surat Permohonan Cuti Tahunan Pegawai tertanggal 12 Agustus 2026 dan Peraturan Pemerintah Nomor 11 Tahun 2017 tentang Manajemen Kepegawaian ASN/PPPK.',
-            pernyataan: 'MEMBERIKAN IZIN CUTI TAHUNAN KEPADA:',
-            lokasi: '-',
-            ketentuan: 'Hak cuti tahunan ini telah dipotongkan secara otomatis dari sisa kuota tahun berjalan dan pegawai wajib kembali bertugas setelah masa cuti selesai.',
-            tanggalPengesahan: 'Pada tanggal 15 Agustus 2026',
-            penandatangan: 'Drs. H. M. Dahlan, M.Si',
-            nipPenandatangan: '19680512 199403 1 005',
-            jabatanPenandatangan: 'Kepala Dinas Perdagangan dan Perindustrian Kota Gorontalo',
-            namaFile: 'SK_Cuti_Tahunan_Rani_Ayu.pdf',
-            ukuranFile: '248 KB'
-        },
-        'spt_bimtek': {
-            tipe: 'spt_dinas',
-            jenis: 'Surat Perintah Tugas (SPT)',
-            badge: 'SPT Penugasan Sah',
-            judulDokumen: 'SURAT PERINTAH TUGAS (SPT)',
-            nomorSurat: '090/DISPERDAGIN/SPT-DL/231/IX/2026',
-            pegawai: 'Rani Ayu Pratiwi',
-            nip: '19950620 202203 2 007',
-            pangkat: 'Pengatur / II/c',
-            jabatan: 'Staf PPPK / Petugas Pemantau Pasar',
-            bidang: 'Perdagangan',
-            tanggal: '01 September 2026 (1 Hari Penuh)',
-            alasan: 'Mengikuti Bimbingan Teknis Sistem Informasi Perdagangan Kemendag Wilayah Sulawesi Utara & Gorontalo.',
-            dasar: 'Surat Undangan Kementerian Perdagangan RI dan Surat Perintah Kepala DISPERDAGIN Kota Gorontalo.',
-            pernyataan: 'MEMERINTAHKAN KEPADA:',
-            lokasi: 'Hotel Peninsula, Manado / Sentra Pelatihan Kemendag',
-            ketentuan: 'Setelah selesai menjalankan tugas, yang bersangkutan wajib menyampaikan laporan tertulis pelaksanaan tugas kepada Kepala Dinas.',
-            tanggalPengesahan: 'Pada tanggal 28 Agustus 2026',
-            penandatangan: 'Drs. H. M. Dahlan, M.Si',
-            nipPenandatangan: '19680512 199403 1 005',
-            jabatanPenandatangan: 'Kepala Dinas Perdagangan dan Perindustrian Kota Gorontalo',
-            namaFile: 'SPT_Bimtek_Kemendag_Rani.pdf',
-            ukuranFile: '320 KB'
-        },
-        'spt_monitoring': {
-            tipe: 'spt_dinas',
-            jenis: 'Surat Perintah Tugas (SPT)',
-            badge: 'SPT Penugasan Sah',
-            judulDokumen: 'SURAT PERINTAH TUGAS (SPT)',
-            nomorSurat: '090/DISPERDAGIN/SPT-DL/810/VIII/2026',
-            pegawai: 'Rani Ayu Pratiwi',
-            nip: '19950620 202203 2 007',
-            pangkat: 'Pengatur / II/c',
-            jabatan: 'Staf PPPK / Petugas Pemantau Pasar',
-            bidang: 'Perdagangan',
-            tanggal: '22 Agustus 2026 (1 Hari Penuh)',
-            alasan: 'Monitoring Fluktuasi Harga Pasar Perdagangan Bersehati dan Pasar Sentral.',
-            dasar: 'Program Pemantauan Pasokan dan Pengendalian Inflasi Pangan Kota Gorontalo 2026.',
-            pernyataan: 'MEMERINTAHKAN KEPADA:',
-            lokasi: 'Pasar Perdagangan Bersehati Kota Gorontalo',
-            ketentuan: 'Melaksanakan tugas verifikasi harga pasar dan berkoordinasi dengan pengelola pasar setempat.',
-            tanggalPengesahan: 'Pada tanggal 20 Agustus 2026',
-            penandatangan: 'Drs. H. M. Dahlan, M.Si',
-            nipPenandatangan: '19680512 199403 1 005',
-            jabatanPenandatangan: 'Kepala Dinas Perdagangan dan Perindustrian Kota Gorontalo',
-            namaFile: 'SPT_Monitoring_Harga_Rani.pdf',
-            ukuranFile: '290 KB'
-        }
-    };
-
-    let activePreviewLampiran = null;
-
-    function openPreviewLampiranPegawai(key) {
-        const data = lampiranDatabasePegawai[key];
-        if (!data) return;
-        activePreviewLampiran = data;
-
-        // Set Title & Badge
-        const titleEl = document.getElementById('lampiranModalTitle');
-        const badgeEl = document.getElementById('lampiranModalBadge');
-        if (titleEl) titleEl.textContent = `Preview ${data.jenis}`;
-        if (badgeEl) {
-            badgeEl.textContent = data.badge || 'Resmi Terverifikasi';
-            if (data.tipe === 'spt_dinas') {
-                badgeEl.className = 'px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-blue-500/20 text-blue-300 border border-blue-500/30';
-            } else {
-                badgeEl.className = 'px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-            }
-        }
-
-        // Set Surat Detail
-        const judulEl = document.getElementById('lampiranDocJudul');
-        const nomorEl = document.getElementById('lampiranDocNomor');
-        const dasarEl = document.getElementById('lampiranDocDasar');
-        const pernyataanEl = document.getElementById('lampiranDocPernyataan');
-
-        if (judulEl) judulEl.textContent = data.judulDokumen || data.jenis.toUpperCase();
-        if (nomorEl) nomorEl.textContent = `Nomor: ${data.nomorSurat}`;
-        if (dasarEl) dasarEl.textContent = data.dasar;
-        if (pernyataanEl) pernyataanEl.textContent = data.pernyataan || 'MEMBERIKAN DISPENSASI KEPADA:';
-
-        // Set Pegawai Data
-        const namaEl = document.getElementById('lampiranDocNama');
-        const nipEl = document.getElementById('lampiranDocNip');
-        const pangkatEl = document.getElementById('lampiranDocPangkat');
-        const jabatanEl = document.getElementById('lampiranDocJabatan');
-        const bidangEl = document.getElementById('lampiranDocBidang');
-        const waktuEl = document.getElementById('lampiranDocWaktu');
-        const alasanEl = document.getElementById('lampiranDocAlasan');
-        const ketentuanEl = document.getElementById('lampiranDocKetentuan');
-
-        if (namaEl) namaEl.textContent = data.pegawai;
-        if (nipEl) nipEl.textContent = data.nip;
-        if (pangkatEl) pangkatEl.textContent = data.pangkat;
-        if (jabatanEl) jabatanEl.textContent = data.jabatan;
-        if (bidangEl) bidangEl.textContent = data.bidang;
-        if (waktuEl) waktuEl.textContent = data.tanggal;
-        if (alasanEl) alasanEl.textContent = data.alasan;
-        if (ketentuanEl) ketentuanEl.textContent = data.ketentuan;
-
-        // Lokasi Row (Jika SPT)
-        const lokasiRow = document.getElementById('lampiranDocLokasiRow');
-        const lokasiEl = document.getElementById('lampiranDocLokasi');
-        if (lokasiRow && lokasiEl) {
-            if (data.lokasi && data.lokasi !== '-') {
-                lokasiRow.classList.remove('hidden');
-                lokasiEl.textContent = data.lokasi;
-            } else {
-                lokasiRow.classList.add('hidden');
-            }
-        }
-
-        // Tanda Tangan & Pengesahan
-        const tglSahEl = document.getElementById('lampiranDocTanggalPengesahan');
-        const jabatanTtdEl = document.getElementById('lampiranDocJabatanTtd');
-        const namaTtdEl = document.getElementById('lampiranDocNamaTtd');
-        const nipTtdEl = document.getElementById('lampiranDocNipTtd');
-
-        if (tglSahEl) tglSahEl.textContent = data.tanggalPengesahan;
-        if (jabatanTtdEl) jabatanTtdEl.textContent = data.jabatanPenandatangan;
-        if (namaTtdEl) namaTtdEl.textContent = data.penandatangan;
-        if (nipTtdEl) nipTtdEl.textContent = data.nipPenandatangan ? `NIP. ${data.nipPenandatangan}` : '';
-
-        openModal('modalPreviewLampiranDokumen');
-    }
-
     function unduhLampiranDokumen() {
-        if (!activePreviewLampiran) return;
-        alert(`Mengunduh Berkas Elektronik:\n• Berkas: ${activePreviewLampiran.namaFile}\n• Ukuran: ${activePreviewLampiran.ukuranFile}\n• Status: Berhasil diunduh dengan sertifikat digital sah.`);
+        window.print();
     }
 
     function cetakLampiranDokumen() {

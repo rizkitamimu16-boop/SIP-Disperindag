@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\PengaturanKantor;
+use App\Support\SecureFileHandler;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -29,13 +30,13 @@ class AdminProfilController extends Controller
             'nama'     => 'required|string|max:255',
             'email'    => 'required|email|unique:pengguna,email,' . $user->id,
             'no_hp'    => 'nullable|string|max:20',
-            'password' => 'nullable|string|min:6|confirmed',
+            'password' => 'nullable|string|min:8|confirmed',
             'foto'     => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ], [
             'nama.required'      => 'Nama lengkap wajib diisi.',
             'email.required'     => 'Email kedinasan wajib diisi.',
             'email.unique'       => 'Email tersebut sudah terdaftar untuk pengguna lain.',
-            'password.min'       => 'Kata sandi baru minimal 6 karakter.',
+            'password.min'       => 'Kata sandi baru minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
             'foto.image'         => 'Berkas foto profil harus berformat gambar.',
             'foto.max'           => 'Ukuran foto profil maksimal 2 MB.',
@@ -47,12 +48,20 @@ class AdminProfilController extends Controller
             'no_hp' => $validated['no_hp'] ?? null,
         ];
 
-        // Jika upload foto baru
+        // Jika upload foto baru: simpan terproteksi di disk private (local)
         if ($request->hasFile('foto')) {
-            if ($user->foto && Storage::disk('public')->exists($user->foto)) {
-                Storage::disk('public')->delete($user->foto);
+            $newPath = SecureFileHandler::storeUploadedFile($request->file('foto'), 'admin-photos', 'admin_' . $user->id);
+
+            if ($user->foto) {
+                if (Storage::disk('local')->exists($user->foto)) {
+                    Storage::disk('local')->delete($user->foto);
+                }
+                if (Storage::disk('public')->exists($user->foto)) {
+                    Storage::disk('public')->delete($user->foto);
+                }
             }
-            $updateData['foto'] = $request->file('foto')->store('admin-photos', 'public');
+
+            $updateData['foto'] = $newPath;
         }
 
         // Jika ubah kata sandi

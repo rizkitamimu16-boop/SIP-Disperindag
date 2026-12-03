@@ -7,10 +7,12 @@ use App\Models\Pegawai;
 use App\Models\PengajuanIzin;
 use App\Models\PengaturanKantor;
 use App\Models\Presensi;
+use App\Models\SkorKinerja;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class KabidAndSuperAdminScopeTest extends TestCase
@@ -437,13 +439,19 @@ class KabidAndSuperAdminScopeTest extends TestCase
     }
 
     /**
-     * 8. Uji Menu Terlarang untuk Kabid: SP, Pusat Laporan, dan Pengaturan Sistem harus 403
+     * 8. Uji Akses Read-Only SP & Menu Terlarang untuk Kabid: Pusat Laporan & Pengaturan Sistem harus 403
      */
     public function test_kabid_forbidden_menus_return_403(): void
     {
-        // Akses langsung ke SP
+        // Kabid BOLEH melihat Surat Peringatan (read-only sesuai bidang)
         $resSp = $this->actingAs($this->kabidPerdagangan)->get(route('admin.surat-peringatan'));
-        $resSp->assertStatus(403);
+        $resSp->assertStatus(200);
+
+        // Kabid DILARANG mereset siklus SP
+        $resReset = $this->actingAs($this->kabidPerdagangan)->post(route('admin.surat-peringatan.reset', $this->pegawaiDagang->id), [
+            'alasan' => 'Percobaan reset oleh Kabid',
+        ]);
+        $resReset->assertStatus(403);
 
         // Akses langsung ke Pusat Laporan
         $resLaporan = $this->actingAs($this->kabidPerdagangan)->get(route('admin.pusat-laporan'));
@@ -523,14 +531,14 @@ class KabidAndSuperAdminScopeTest extends TestCase
 
         $this->flushSession();
 
-        // Kabid DILARANG menambah admin atau merubah pengaturan
+        // Kabid DILARANG menambah admin atau merubah pengaturan (403)
         $kabidCreate = $this->actingAs($this->kabidPerdagangan)->post(route('admin.pengaturan.admin.store'), [
             'nama' => 'Admin Ditolak',
             'username' => 'admin_ditolak',
             'email' => 'ditolak@example.com',
             'password' => 'secret123',
         ]);
-        $kabidCreate->assertSessionHasErrors(['error']);
+        $kabidCreate->assertStatus(403);
     }
 
     /**
@@ -558,5 +566,198 @@ class KabidAndSuperAdminScopeTest extends TestCase
             'pegawai_id' => $this->pegawaiDagang->id,
             'status' => 'aktif',
         ]);
+    }
+
+    /**
+     * 11. Uji hak hapus laporan kegiatan Kabid vs Admin vs Pegawai, hard delete, lampiran, dan anti-manipulasi ID
+     */
+    public function test_kabid_dan_admin_hapus_laporan_kegiatan_hard_delete_dan_isolasi_lampiran(): void
+    {
+        Storage::fake('local');
+
+        $fotoDagang1 = 'kegiatan/keg_dagang_1.jpg';
+        $suratDagang1 = 'surat_tugas/spt_dagang_1.pdf';
+        $fotoDagangShared = 'kegiatan/keg_shared.jpg';
+        $fotoIndustri = 'kegiatan/keg_industri_1.jpg';
+        $suratIndustri = 'surat_tugas/spt_industri_1.pdf';
+        $fotoSekretariat = 'kegiatan/keg_sekretariat_1.jpg';
+
+        Storage::disk('local')->put($fotoDagang1, 'dagang-foto-1');
+        Storage::disk('local')->put($suratDagang1, 'dagang-surat-1');
+        Storage::disk('local')->put($fotoDagangShared, 'shared-foto');
+        Storage::disk('local')->put($fotoIndustri, 'industri-foto-1');
+        Storage::disk('local')->put($suratIndustri, 'industri-surat-1');
+        Storage::disk('local')->put($fotoSekretariat, 'sekretariat-foto-1');
+
+        $today = Carbon::today('Asia/Makassar')->toDateString();
+        $periode = Carbon::today('Asia/Makassar')->format('Y-m');
+
+        $this->laporanDagang->update([
+            'foto'              => $fotoDagang1,
+            'surat_tugas'       => $suratDagang1,
+            'status_verifikasi' => 'Disetujui',
+            'nilai_kualitas'    => 92,
+            'kategori_kualitas' => 'A',
+        ]);
+
+        // Laporan kedua bidang Perdagangan + laporan ketiga yang berbagi file lampiran untuk menguji proteksi file laporan lain
+        $laporanDagangLain = LaporanKegiatan::create([
+            'pegawai_id'          => $this->pegawaiDagang->id,
+            'tanggal'             => $today,
+            'nama_kegiatan'       => 'Rekap Stok Beras Bulog',
+            'deskripsi'           => 'Mencatat persediaan beras bulog di gudang kota.',
+            'foto'                => $fotoDagangShared,
+            'waktu_kirim'         => '11:00:00',
+            'nilai_produktivitas' => 88,
+            'status_verifikasi'   => 'Disetujui',
+            'nilai_kualitas'      => 85,
+            'kategori_kualitas'   => 'B',
+        ]);
+
+        $laporanDagangPemilikShared = LaporanKegiatan::create([
+            'pegawai_id'          => $this->pegawaiDagang->id,
+            'tanggal'             => $today,
+            'nama_kegiatan'       => 'Verifikasi Minyak Goreng Subsidi',
+            'deskripsi'           => 'Pemeriksaan distribusi minyak goreng subsidi di distributor.',
+            'foto'                => $fotoDagangShared,
+            'waktu_kirim'         => '12:00:00',
+            'nilai_produktivitas' => 80,
+            'status_verifikasi'   => 'Menunggu Review',
+        ]);
+
+        $this->laporanIndustri->update([
+            'foto'        => $fotoIndustri,
+            'surat_tugas' => $suratIndustri,
+        ]);
+
+        $laporanSekretariat = LaporanKegiatan::create([
+            'pegawai_id'          => $this->pegawaiSekretariat->id,
+            'tanggal'             => $today,
+            'nama_kegiatan'       => 'Pengarsipan Surat Masuk Harian',
+            'deskripsi'           => 'Mengarsipkan surat masuk resmi dan nota dinas.',
+            'foto'                => $fotoSekretariat,
+            'waktu_kirim'         => '09:30:00',
+            'nilai_produktivitas' => 90,
+            'status_verifikasi'   => 'Disetujui',
+            'nilai_kualitas'      => 90,
+            'kategori_kualitas'   => 'A',
+        ]);
+
+        SkorKinerja::simpanAtauPerbarui($this->pegawaiDagang->id, $periode);
+        $pegawaiUserDagang = User::where('pegawai_id', $this->pegawaiDagang->id)->firstOrFail();
+
+        // A. UI daftar laporan Kabid Perdagangan hanya merender tombol hapus untuk bidangnya dan tidak menampilkan bidang lain
+        $uiKabid = $this->actingAs($this->kabidPerdagangan)->get(route('admin.laporan-kegiatan'));
+        $uiKabid->assertStatus(200);
+        $uiKabid->assertSee(route('admin.laporan-kegiatan.destroy', $this->laporanDagang->id));
+        $uiKabid->assertDontSee(route('admin.laporan-kegiatan.destroy', $this->laporanIndustri->id));
+        $uiKabid->assertDontSee('Inspeksi IKM Olahan Kelapa');
+
+        // B. Pegawai dilarang mengakses endpoint hapus admin
+        $this->flushSession();
+        $pegawaiDeleteRes = $this->actingAs($pegawaiUserDagang)->delete(route('admin.laporan-kegiatan.destroy', $this->laporanDagang->id));
+        $pegawaiDeleteRes->assertRedirect(route('pegawai.dashboard'));
+        $this->assertDatabaseHas('laporan_kegiatan', ['id' => $this->laporanDagang->id]);
+        Storage::disk('local')->assertExists($fotoDagang1);
+
+        $this->flushSession();
+        $pegawaiJsonDeleteRes = $this->actingAs($pegawaiUserDagang)->deleteJson(route('admin.laporan-kegiatan.destroy', $this->laporanDagang->id));
+        $pegawaiJsonDeleteRes->assertStatus(403);
+
+        // C. Kabid Perdagangan dilarang menghapus laporan bidang lain (manipulasi ID ke Perindustrian & Sekretariat -> HTTP 403)
+        $this->flushSession();
+        $kabidCrossRes = $this->actingAs($this->kabidPerdagangan)->delete(route('admin.laporan-kegiatan.destroy', $this->laporanIndustri->id));
+        $kabidCrossRes->assertStatus(403);
+        $this->assertDatabaseHas('laporan_kegiatan', ['id' => $this->laporanIndustri->id]);
+        Storage::disk('local')->assertExists($fotoIndustri);
+        Storage::disk('local')->assertExists($suratIndustri);
+
+        $kabidCrossSekretariat = $this->actingAs($this->kabidPerdagangan)->delete(route('admin.laporan-kegiatan.destroy', $laporanSekretariat->id));
+        $kabidCrossSekretariat->assertStatus(403);
+        $this->assertDatabaseHas('laporan_kegiatan', ['id' => $laporanSekretariat->id]);
+
+        // D. Kabid memanipulasi URL ke ID tidak ditemukan atau non-numerik -> HTTP 404
+        $kabidNotFound = $this->actingAs($this->kabidPerdagangan)->delete('/admin/laporan-kegiatan/999999');
+        $kabidNotFound->assertStatus(404);
+        $kabidNonNumeric = $this->actingAs($this->kabidPerdagangan)->delete('/admin/laporan-kegiatan/bukan-angka');
+        $kabidNonNumeric->assertStatus(404);
+
+        // E. Kabid Perdagangan BERHASIL hard-delete laporan bidangnya sendiri + lampirannya ikut terhapus
+        $kabidOwnDelete = $this->actingAs($this->kabidPerdagangan)->delete(route('admin.laporan-kegiatan.destroy', $this->laporanDagang->id));
+        $kabidOwnDelete->assertRedirect();
+        $kabidOwnDelete->assertSessionHas('success');
+        $this->assertDatabaseMissing('laporan_kegiatan', ['id' => $this->laporanDagang->id]);
+        $this->assertNull(LaporanKegiatan::find($this->laporanDagang->id));
+        Storage::disk('local')->assertMissing($fotoDagang1);
+        Storage::disk('local')->assertMissing($suratDagang1);
+
+        // Data pegawai & presensi tetap utuh tidak ikut terhapus
+        $this->assertDatabaseHas('pegawai', ['id' => $this->pegawaiDagang->id]);
+        $this->assertTrue(
+            Presensi::where('pegawai_id', $this->pegawaiDagang->id)->whereDate('tanggal', $today)->exists()
+        );
+
+        // Lampiran laporan bidang lain maupun laporan kedua bidang sendiri tetap utuh
+        Storage::disk('local')->assertExists($fotoIndustri);
+        Storage::disk('local')->assertExists($suratIndustri);
+        Storage::disk('local')->assertExists($fotoDagangShared);
+
+        // Menghapus laporan yang berbagi path tidak menghapus file selama laporan pemakai lain masih ada
+        $kabidSharedFirst = $this->actingAs($this->kabidPerdagangan)->delete(route('admin.laporan-kegiatan.destroy', $laporanDagangLain->id));
+        $kabidSharedFirst->assertRedirect();
+        $this->assertDatabaseMissing('laporan_kegiatan', ['id' => $laporanDagangLain->id]);
+        Storage::disk('local')->assertExists($fotoDagangShared);
+
+        // Setelah pemakai terakhir dihapus, file fisik ikut bersih tanpa meninggalkan file yatim + IKP terbarui tanpa error
+        $kabidSharedLast = $this->actingAs($this->kabidPerdagangan)->delete(route('admin.laporan-kegiatan.destroy', $laporanDagangPemilikShared->id));
+        $kabidSharedLast->assertRedirect();
+        $this->assertDatabaseMissing('laporan_kegiatan', ['id' => $laporanDagangPemilikShared->id]);
+        Storage::disk('local')->assertMissing($fotoDagangShared);
+
+        $skorTerbaru = SkorKinerja::where('pegawai_id', $this->pegawaiDagang->id)
+            ->where('periode', $periode)
+            ->firstOrFail();
+        $this->assertEquals(0.0, (float) $skorTerbaru->nilai_produktivitas);
+        $this->assertEquals(0.0, (float) $skorTerbaru->nilai_kualitas);
+        $this->assertEquals('Final', $skorTerbaru->status);
+
+        // F. Admin Global / Super Admin tetap berwenang menghapus laporan bidang mana pun (misal Perindustrian)
+        $this->flushSession();
+        $adminDeleteRes = $this->actingAs($this->nitaAdmin)->delete(route('admin.laporan-kegiatan.destroy', $this->laporanIndustri->id));
+        $adminDeleteRes->assertRedirect();
+        $adminDeleteRes->assertSessionHas('success');
+        $this->assertDatabaseMissing('laporan_kegiatan', ['id' => $this->laporanIndustri->id]);
+        Storage::disk('local')->assertMissing($fotoIndustri);
+        Storage::disk('local')->assertMissing($suratIndustri);
+        Storage::disk('local')->assertExists($fotoSekretariat);
+    }
+
+    /**
+     * 12. Uji defense-in-depth UI Blade: tombol hapus hanya dirender untuk laporan bidang milik Kabid
+     */
+    public function test_blade_view_laporan_kegiatan_menyembunyikan_tombol_hapus_untuk_bidang_lain_bagi_kabid(): void
+    {
+        $mixedReports = LaporanKegiatan::with('pegawai')
+            ->whereIn('id', [$this->laporanDagang->id, $this->laporanIndustri->id])
+            ->get();
+
+        $this->actingAs($this->kabidPerdagangan);
+        $view = $this->withViewErrors([])->view('admin.laporan-kegiatan', [
+            'activityReports'  => $mixedReports,
+            'laporanKegiatan'  => $mixedReports,
+            'totalLaporan'     => 1,
+            'terverifikasi'    => 0,
+            'menungguReview'   => 1,
+            'avgProduktivitas' => '90.0',
+            'chartBidang'      => ['Perdagangan' => ['masuk' => 1, 'terverifikasi' => 0]],
+            'chartTrenLabels'  => ['28 Nov'],
+            'chartTrenData'    => [1],
+            'isKabid'          => true,
+            'kabidBidang'      => 'Perdagangan',
+        ]);
+
+        $view->assertSee(route('admin.laporan-kegiatan.destroy', $this->laporanDagang->id), false);
+        $view->assertSee('konfirmasiHapusKegiatan(this)', false);
+        $view->assertDontSee(route('admin.laporan-kegiatan.destroy', $this->laporanIndustri->id), false);
     }
 }

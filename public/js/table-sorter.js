@@ -34,12 +34,12 @@
 
     // SVG icon templates - Ukuran tetap presisi 14px x 14px (w-3.5 h-3.5) agar tidak ada pergeseran
     const ICONS = {
-        // Default: Terlihat jelas dua arah (Up & Down) dengan warna slate-400
-        default: `<svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4"/></svg>`,
-        // Ascending (A-Z, 0-9): Panah atas warna biru terang sky-600
-        asc: `<svg class="w-3.5 h-3.5 text-sky-600 font-bold shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>`,
-        // Descending (Z-A, 9-0): Panah bawah warna biru terang sky-600
-        desc: `<svg class="w-3.5 h-3.5 text-sky-600 font-bold shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>`
+        // Default: Terlihat jelas dua arah (Up & Down) dengan warna muted Stitch
+        default: `<svg class="w-3.5 h-3.5 text-sip-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4"/></svg>`,
+        // Ascending (A-Z, 0-9): Panah atas warna Stitch Primary
+        asc: `<svg class="w-3.5 h-3.5 text-sip-primary font-bold shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>`,
+        // Descending (Z-A, 9-0): Panah bawah warna Stitch Primary
+        desc: `<svg class="w-3.5 h-3.5 text-sip-primary font-bold shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>`
     };
 
     /**
@@ -211,12 +211,15 @@
                     otherTh.removeAttribute('data-sort-direction');
                     const otherIcon = otherTh.querySelector('.sort-indicator');
                     if (otherIcon) otherIcon.innerHTML = ICONS.default;
-                    otherTh.classList.remove('text-sky-900', 'bg-sky-50/60');
+                    otherTh.classList.remove('text-sip-primary-hover', 'bg-sip-primary-soft');
                 });
 
+                const tailRows = Array.from(tbody.querySelectorAll('tr')).filter(tr => !currentDataRows.includes(tr));
+
                 if (nextSort === 'none') {
-                    // Kembalikan ke urutan awal
+                    // Kembalikan ke urutan awal & biarkan baris khusus/empty tetap di akhir
                     originalRows.forEach(row => tbody.appendChild(row));
+                    tailRows.forEach(row => tbody.appendChild(row));
                     th.removeAttribute('data-sort-direction');
                     if (iconContainer) iconContainer.innerHTML = ICONS.default;
                     updateRowNumbers(tbody, thList);
@@ -227,15 +230,15 @@
                 if (iconContainer) {
                     iconContainer.innerHTML = nextSort === 'asc' ? ICONS.asc : ICONS.desc;
                 }
-                th.classList.add('text-sky-900', 'bg-sky-50/60');
+                th.classList.add('text-sip-primary-hover', 'bg-sip-primary-soft');
 
-                // Lakukan pengurutan
+                // Lakukan pengurutan dengan proteksi sel colspan
                 currentDataRows.sort((rowA, rowB) => {
                     const cellsA = rowA.querySelectorAll('td');
                     const cellsB = rowB.querySelectorAll('td');
 
-                    const cellA = cellsA[colIndex];
-                    const cellB = cellsB[colIndex];
+                    const cellA = cellsA.length > colIndex ? cellsA[colIndex] : null;
+                    const cellB = cellsB.length > colIndex ? cellsB[colIndex] : null;
 
                     const textA = getCellContent(cellA);
                     const textB = getCellContent(cellB);
@@ -261,8 +264,9 @@
                     return nextSort === 'asc' ? cmp : -cmp;
                 });
 
-                // Pasang kembali baris yang sudah diurutkan ke dalam DOM
+                // Pasang kembali baris yang sudah diurutkan, lalu baris khusus/empty di bagian bawah
                 currentDataRows.forEach(row => tbody.appendChild(row));
+                tailRows.forEach(row => tbody.appendChild(row));
 
                 // Jika kolom pertama adalah nomor urut (NO), perbarui agar nomor tetap urut 1, 2, 3...
                 updateRowNumbers(tbody, thList);

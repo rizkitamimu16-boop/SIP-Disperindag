@@ -23,7 +23,7 @@ class ProduktivitasTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Storage::fake('public');
+        Storage::fake('local');
 
         PengaturanKantor::create([
             'nama_skpd'           => 'Dinas Perdagangan dan Perindustrian Kota Gorontalo',

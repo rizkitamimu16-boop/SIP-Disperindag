@@ -23,7 +23,7 @@ class PegawaiAbsensiTest extends TestCase
     {
         parent::setUp();
         
-        Storage::fake('public');
+        Storage::fake('local');
 
         $this->kantor = PengaturanKantor::create([
             'nama_skpd'           => 'Dinas Perindustrian dan Perdagangan',
@@ -59,15 +59,20 @@ class PegawaiAbsensiTest extends TestCase
         ]);
     }
 
+    private function validPngDataUri(): string
+    {
+        return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    }
+
     public function test_pegawai_dapat_merekam_absensi_masuk_di_dalam_radius()
     {
-        Carbon::setTestNow(Carbon::createFromTime(7, 45, 0)); // Jam 07:45 (Tepat Waktu)
+        Carbon::setTestNow(Carbon::parse('2026-11-26 07:45:00', 'Asia/Makassar')); // Kamis 07:45 WITA
 
         $response = $this->actingAs($this->user)->postJson('/pegawai/absensi/record', [
             'type' => 'masuk',
-            'latitude' => 0.5573330, // Titik yang sama dengan kantor
+            'latitude' => 0.5573330,
             'longitude' => 123.0562500,
-            'photo' => 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAAAAAAAD/2wBD...',
+            'photo' => $this->validPngDataUri(),
         ]);
 
         $response->assertStatus(200);
@@ -84,22 +89,21 @@ class PegawaiAbsensiTest extends TestCase
 
     public function test_pegawai_ditolak_absen_masuk_jika_di_luar_radius()
     {
-        Carbon::setTestNow(Carbon::createFromTime(7, 45, 0));
+        Carbon::setTestNow(Carbon::parse('2026-11-26 07:45:00', 'Asia/Makassar'));
 
         $response = $this->actingAs($this->user)->postJson('/pegawai/absensi/record', [
             'type' => 'masuk',
-            'latitude' => 0.5583330, // Titik yang cukup jauh dari kantor (>50m)
+            'latitude' => 0.5583330,
             'longitude' => 123.0562500,
-            'photo' => 'data:image/jpeg;base64,/9j/4AAQSkZJRg...',
+            'photo' => $this->validPngDataUri(),
         ]);
 
-        $response->assertStatus(422); // Gagal validasi jarak
+        $response->assertStatus(422);
         $response->assertJsonFragment(['success' => false]);
         
-        // Memastikan presensi tidak tersimpan
         $this->assertDatabaseMissing('presensi', [
             'pegawai_id' => $this->pegawai->id,
-            'tanggal' => Carbon::today()->toDateString(),
+            'tanggal' => Carbon::today('Asia/Makassar')->toDateString(),
         ]);
         
         Carbon::setTestNow();
@@ -107,13 +111,13 @@ class PegawaiAbsensiTest extends TestCase
     
     public function test_pegawai_tercatat_terlambat_jika_melewati_batas_terlambat()
     {
-        Carbon::setTestNow(Carbon::createFromTime(8, 15, 0)); // Jam 08:15 (Terlambat)
+        Carbon::setTestNow(Carbon::parse('2026-11-26 08:15:00', 'Asia/Makassar')); // Kamis 08:15 WITA
 
         $response = $this->actingAs($this->user)->postJson('/pegawai/absensi/record', [
             'type' => 'masuk',
             'latitude' => 0.5573330,
             'longitude' => 123.0562500,
-            'photo' => 'data:image/jpeg;base64,12345',
+            'photo' => $this->validPngDataUri(),
         ]);
 
         $response->assertStatus(200);

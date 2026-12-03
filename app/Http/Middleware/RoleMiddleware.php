@@ -16,29 +16,39 @@ class RoleMiddleware
      */
     public function handle(Request $request, Closure $next, string $role): Response
     {
-        // Jika belum login, arahkan ke login
         if (!Auth::check()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Silakan masuk terlebih dahulu.'], 401);
+            }
+
             return redirect()->route('login')->withErrors([
-                'auth' => 'Silakan masuk terlebih dahulu untuk mengakses halaman ini.'
+                'auth' => 'Silakan masuk terlebih dahulu untuk mengakses halaman ini.',
             ]);
         }
 
         $user = Auth::user();
 
-        // Cek status akun
         if ($user->status !== 'aktif') {
             Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Akun Anda dinonaktifkan.'], 403);
+            }
 
             return redirect()->route('login')->withErrors([
-                'auth' => 'Akun Anda saat ini dinonaktifkan. Hubungi Administrator.'
+                'auth' => 'Akun Anda saat ini dinonaktifkan. Hubungi Administrator.',
             ]);
         }
 
-        // Cek kecocokan role
         if ($user->role !== $role) {
-            // Arahkan ke dashboard yang sesuai dengan peran pengguna
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Akses tidak diizinkan untuk peran ini.'], 403);
+            }
+
             if ($user->role === 'admin') {
                 return redirect()->route('admin.dashboard');
             } elseif ($user->role === 'pegawai') {

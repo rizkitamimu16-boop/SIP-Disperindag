@@ -8,6 +8,8 @@ use App\Models\PengajuanIzin;
 use App\Models\PengaturanKantor;
 use App\Models\Presensi;
 use App\Models\SkorKinerja;
+use App\Services\HolidayService;
+use App\Services\JadwalKerjaService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -17,40 +19,43 @@ class PegawaiDashboardController extends Controller
     public function index(): View
     {
         $user = Auth::user();
-        $employee = $user->pegawai;
-        $today = Carbon::today()->toDateString();
-        $currentMonth = Carbon::now()->month;
-        $currentYear = Carbon::now()->year;
-        $currentPeriod = Carbon::now()->format('Y-m');
+        $employee = $user->pegawai?->load('riwayatJadwal');
+        $officeSettings = PengaturanKantor::getPengaturan();
+        $holidayService = app(HolidayService::class);
+        $nowWita = Carbon::now('Asia/Makassar');
+        $today = $nowWita->toDateString();
+        $currentMonth = $nowWita->month;
+        $currentYear = $nowWita->year;
+        $currentPeriod = $nowWita->format('Y-m');
 
         $todayAttendance = null;
+        $todaySchedule = null;
         $recentAttendances = collect();
-        
+
         $hasReportedToday = false;
         $laporanTerverifikasiCount = 0;
-        
+
         $attendancePercentage = '0%';
-        $attendanceDelta = '0%';
+        $attendanceDelta = 'Periode Aktif';
         $totalHadirBulanIni = 0;
-        $totalHariKerjaBulanIni = 22; // Asumsi 22 hari kerja
+        $totalHariKerjaBulanIni = 0;
         $terlambatCount = 0;
         $terlambatMenit = 0;
         $izinSakitCount = 0;
-        
+
         $totalLaporanKegiatan = 0;
         $persenLaporan = '0%';
-        
+
         $ikpScore = 0;
-        $ikpScoreText = '-';
-        
+        $ikpScoreText = 'Belum Tersedia';
         $chartRadarData = [0, 0, 0];
-        $chartTrendData = [0, 0, 0, 0, 0, 0];
-        $chartTrendLabels = [];
         $sisaCuti = 12;
 
         if ($employee) {
+            $todaySchedule = JadwalKerjaService::resolveForDate($employee, $today);
+
             $todayAttendance = Presensi::where('pegawai_id', $employee->id)
-                ->where('tanggal', $today)
+                ->whereDate('tanggal', $today)
                 ->first();
 
             $recentAttendances = Presensi::where('pegawai_id', $employee->id)
@@ -59,74 +64,157 @@ class PegawaiDashboardController extends Controller
                 ->get();
 
             $hasReportedToday = LaporanKegiatan::where('pegawai_id', $employee->id)
-                ->where('tanggal', $today)
+                ->whereDate('tanggal', $today)
+                ->where('status_verifikasi', '!=', 'Ditolak')
                 ->exists();
-                
+
             $laporanTerverifikasiCount = LaporanKegiatan::where('pegawai_id', $employee->id)
+                ->whereYear('tanggal', $currentYear)
+                ->whereMonth('tanggal', $currentMonth)
                 ->where('status_verifikasi', 'Disetujui')
                 ->count();
-                
-            $totalHadirBulanIni = Presensi::where('pegawai_id', $employee->id)
+
+            // Hitung jumlah hari kerja efektif pegawai pada bulan berjalan & sampai hari ini
+            $monthStart = $nowWita->copy()->startOfMonth();
+            $monthEnd = $nowWita->copy()->endOfMonth();
+            $scheduledDaysInMonth = [];
+            $cursor = $monthStart->copy();
+            while ($cursor->lte($monthEnd)) {
+                if (JadwalKerjaService::isWorkDayForPegawai($employee, $cursor, $holidayService)) {
+                    $scheduledDaysInMonth[] = $cursor->toDateString();
+                }
+                $cursor->addDay();
+            }
+            $totalHariKerjaBulanIni = count($scheduledDaysInMonth);
+
+            $monthPresensis = Presensi::where('pegawai_id', $employee->id)
                 ->whereYear('tanggal', $currentYear)
                 ->whereMonth('tanggal', $currentMonth)
-                ->whereIn('status', ['Hadir', 'Terlambat'])
-                ->count();
-                
-            $terlambatCount = Presensi::where('pegawai_id', $employee->id)
-                ->whereYear('tanggal', $currentYear)
-                ->whereMonth('tanggal', $currentMonth)
-                ->where('status', 'Terlambat')
-                ->count();
-                
-            $izinSakitCount = PengajuanIzin::where('pegawai_id', $employee->id)
-                ->whereYear('tanggal_mulai', $currentYear)
-                ->whereMonth('tanggal_mulai', $currentMonth)
-                ->whereIn('jenis', ['Izin', 'Sakit'])
+                ->get()
+                ->keyBy(fn ($p) => Carbon::parse($p->tanggal, 'Asia/Makassar')->toDateString());
+
+            $hadirStatuses = ['Hadir', 'Terlambat', 'WFH', 'Dinas Luar'];
+            foreach ($scheduledDaysInMonth as $workDateStr) {
+                $p = $monthPresensis->get($workDateStr);
+                if ($p) {
+                    if (in_array($p->status, $hadirStatuses, true)) {
+                        $totalHadirBulanIni++;
+                    }
+                    if ($p->status === 'Terlambat') {
+                        $terlambatCount++;
+                        if (!empty($p->jam_masuk)) {
+                            $dayCarbon = Carbon::parse($workDateStr, 'Asia/Makassar');
+                            $schedDay = JadwalKerjaService::resolveForDate($employee, $dayCarbon);
+                            $winDay = JadwalKerjaService::getShiftWindow(
+                                $officeSettings,
+                                $p->shift ?: $schedDay['shift'],
+                                false
+                            );
+                            if (!empty($winDay['batas_terlambat'])) {
+                                $jamBatas = Carbon::createFromTimeString($winDay['batas_terlambat'], 'Asia/Makassar');
+                                $jamMasuk = Carbon::createFromTimeString(substr((string) $p->jam_masuk, 0, 8), 'Asia/Makassar');
+                                if ($jamMasuk->gt($jamBatas)) {
+                                    $terlambatMenit += $jamBatas->diffInMinutes($jamMasuk);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Hitung hari kerja aktual untuk Izin/Sakit bulan ini dan Cuti tahun ini
+            $approvedLeaves = PengajuanIzin::where('pegawai_id', $employee->id)
                 ->where('status', 'Disetujui')
-                ->count();
-                
-            $cutiDiambil = PengajuanIzin::where('pegawai_id', $employee->id)
-                ->whereYear('tanggal_mulai', $currentYear)
-                ->where('jenis', 'Cuti')
-                ->where('status', 'Disetujui')
-                ->count();
-            $sisaCuti = max(0, 12 - $cutiDiambil);
-                
+                ->whereDate('tanggal_selesai', '>=', $nowWita->copy()->startOfYear()->toDateString())
+                ->whereDate('tanggal_mulai', '<=', $nowWita->copy()->endOfYear()->toDateString())
+                ->get();
+
+            $cutiDiambilHari = 0;
+            foreach ($approvedLeaves as $leave) {
+                $lStart = Carbon::parse($leave->tanggal_mulai, 'Asia/Makassar')->startOfDay();
+                $lEnd = Carbon::parse($leave->tanggal_selesai, 'Asia/Makassar')->startOfDay();
+
+                if (in_array($leave->jenis, ['Izin', 'Sakit'], true)) {
+                    $cStart = $lStart->copy()->max($monthStart);
+                    $cEnd = $lEnd->copy()->min($monthEnd);
+                    while ($cStart->lte($cEnd)) {
+                        if (JadwalKerjaService::isWorkDayForPegawai($employee, $cStart, $holidayService)) {
+                            $izinSakitCount++;
+                        }
+                        $cStart->addDay();
+                    }
+                } elseif ($leave->jenis === 'Cuti') {
+                    $yStart = $nowWita->copy()->startOfYear();
+                    $yEnd = $nowWita->copy()->endOfYear();
+                    $cStart = $lStart->copy()->max($yStart);
+                    $cEnd = $lEnd->copy()->min($yEnd);
+                    while ($cStart->lte($cEnd)) {
+                        if (JadwalKerjaService::isWorkDayForPegawai($employee, $cStart, $holidayService)) {
+                            $cutiDiambilHari++;
+                        }
+                        $cStart->addDay();
+                    }
+                }
+            }
+            $sisaCuti = max(0, 12 - $cutiDiambilHari);
+
             $totalLaporanKegiatan = LaporanKegiatan::where('pegawai_id', $employee->id)
                 ->whereYear('tanggal', $currentYear)
                 ->whereMonth('tanggal', $currentMonth)
+                ->where('status_verifikasi', '!=', 'Ditolak')
                 ->count();
-                
-            $attendancePercentage = ($totalHariKerjaBulanIni > 0) ? round(($totalHadirBulanIni / $totalHariKerjaBulanIni) * 100) . '%' : '0%';
-            $persenLaporan = ($totalHariKerjaBulanIni > 0) ? round(($totalLaporanKegiatan / $totalHariKerjaBulanIni) * 100) . '%' : '0%';
+
+            $currentPct = ($totalHariKerjaBulanIni > 0)
+                ? (int) min(100, round(($totalHadirBulanIni / $totalHariKerjaBulanIni) * 100))
+                : 0;
+            $attendancePercentage = $currentPct . '%';
+            $persenLaporan = ($totalHariKerjaBulanIni > 0)
+                ? min(100, round(($totalLaporanKegiatan / $totalHariKerjaBulanIni) * 100)) . '%'
+                : '0%';
+
+            // Bandingkan dengan persentase kehadiran bulan lalu jika memiliki data historis
+            $prevMonth = $nowWita->copy()->subMonthNoOverflow();
+            $prevHadirCount = Presensi::where('pegawai_id', $employee->id)
+                ->whereYear('tanggal', $prevMonth->year)
+                ->whereMonth('tanggal', $prevMonth->month)
+                ->whereIn('status', $hadirStatuses)
+                ->count();
+            $prevHasAnyRecord = Presensi::where('pegawai_id', $employee->id)
+                ->whereYear('tanggal', $prevMonth->year)
+                ->whereMonth('tanggal', $prevMonth->month)
+                ->exists();
+
+            if ($prevHasAnyRecord) {
+                $prevWorkdays = 0;
+                $pmCur = $prevMonth->copy()->startOfMonth();
+                $pmEnd = $prevMonth->copy()->endOfMonth();
+                while ($pmCur->lte($pmEnd)) {
+                    if (JadwalKerjaService::isWorkDayForPegawai($employee, $pmCur, $holidayService)) {
+                        $prevWorkdays++;
+                    }
+                    $pmCur->addDay();
+                }
+                if ($prevWorkdays > 0) {
+                    $prevPct = (int) min(100, round(($prevHadirCount / $prevWorkdays) * 100));
+                    $diff = $currentPct - $prevPct;
+                    $attendanceDelta = ($diff > 0 ? '+' : '') . $diff . '% dr bln lalu';
+                }
+            }
 
             $score = SkorKinerja::calculateLiveScore($employee->id, $currentPeriod);
-
-            if ($score) {
-                $ikpScore = round($score->nilai_akhir, 1);
-                $ikpScoreText = $score->kategori;
-                $chartRadarData = [
-                    round($score->nilai_kehadiran, 1),
-                    round($score->nilai_produktivitas, 1),
-                    round($score->nilai_kualitas, 1)
-                ];
-            }
-            
-            // Get last 6 months trend
-            for ($i = 5; $i >= 0; $i--) {
-                $month = Carbon::parse($currentPeriod)->subMonths($i);
-                $chartTrendLabels[] = $month->isoFormat('MMM Y');
-                
-                $trendScore = SkorKinerja::calculateLiveScore($employee->id, $month->format('Y-m'));
-                $chartTrendData[5 - $i] = $trendScore ? round($trendScore->nilai_akhir, 1) : 0;
-            }
+            $ikpScore = round($score->nilai_akhir, 1);
+            $ikpScoreText = $score->kategori;
+            $chartRadarData = [
+                round($score->nilai_kehadiran, 1),
+                round($score->nilai_produktivitas, 1),
+                round($score->nilai_kualitas, 1),
+            ];
         }
-
-        $officeSettings = PengaturanKantor::getPengaturan();
 
         return view('pegawai.dashboard', compact(
             'employee',
             'todayAttendance',
+            'todaySchedule',
             'recentAttendances',
             'hasReportedToday',
             'laporanTerverifikasiCount',
@@ -142,11 +230,8 @@ class PegawaiDashboardController extends Controller
             'ikpScore',
             'ikpScoreText',
             'chartRadarData',
-            'chartTrendData',
-            'chartTrendLabels',
             'sisaCuti',
             'officeSettings'
-        ));
+        ) + ['pengaturan' => $officeSettings]);
     }
 }
-

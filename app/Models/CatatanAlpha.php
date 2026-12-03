@@ -16,7 +16,10 @@ class CatatanAlpha extends Model
         'pegawai_id',
         'tanggal',
         'alasan',
+        'jenis_pelanggaran',
         'siklus_sp',
+        'presensi_id',
+        'status',
     ];
 
     protected function casts(): array
@@ -30,6 +33,11 @@ class CatatanAlpha extends Model
     public function pegawai(): BelongsTo
     {
         return $this->belongsTo(Pegawai::class, 'pegawai_id');
+    }
+
+    public function presensi(): BelongsTo
+    {
+        return $this->belongsTo(Presensi::class, 'presensi_id');
     }
 
     public function employee(): BelongsTo

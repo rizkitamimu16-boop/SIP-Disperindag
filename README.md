@@ -1,58 +1,32 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SIP-PERFORMA DISPERDAGIN Kota Gorontalo
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Sistem Informasi Pemantauan dan Evaluasi Kinerja serta Kedisiplinan Pegawai PPPK pada Sekretariat Dinas Perindustrian dan Perdagangan (Disperindag) Kota Gorontalo.
 
-## About Laravel
+## Teknologi & Standar Runtime
+- **Backend:** PHP `>= 8.3`, Laravel `13`, MySQL `8.0` (`InnoDB`, `utf8mb4_unicode_ci`)
+- **Frontend:** Blade + Tailwind CSS v4 (`Tailwind Standalone CLI v4.2.2`, bebas CDN) + `Chart.js` & `SweetAlert2` lokal
+- **Zona Waktu:** `Asia/Makassar` (WITA)
+- **Ekspor:** `barryvdh/laravel-dompdf` (PDF) & `maatwebsite/excel` (Excel)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Fitur Utama
+1. **Presensi GPS & Kamera:** Absen datang/pulang berbasis selfie + geofencing Haversine tanpa opsi *Pulang Cepat*, deteksi otomatis *Tidak Absen Pulang (TAP)* tanpa penalti IKP, serta dukungan riwayat jadwal per hari (`Full Day`, `Pagi`, `Siang`, `Jumat`).
+2. **Pengajuan & Persetujuan Dispensasi (`Izin`, `Sakit`, `Cuti`, `Dinas Luar`):** Validasi tumpang tindih, konflik presensi atomik, kuota cuti `12` hari kerja/tahun, pembatalan oleh pegawai selama `Menunggu Review`, log audit `approval_logs`, serta koreksi pasca-final khusus Super Admin.
+3. **Laporan Kegiatan Harian & Tugas Lapangan:** Verifikasi Admin/Kabid (`Disetujui`/`Ditolak`), notifikasi database penolakan, dan mekanisme perbaikan/ajukan ulang oleh pegawai.
+4. **Indeks Kinerja Pegawai (IKP `60/25/15`):** Kehadiran `60%`, Produktivitas `25%`, Kualitas `15%`, status `'Belum Lengkap'` bila ada laporan yang belum dinilai kualitasnya.
+5. **Surat Peringatan (SP):** Siklus Peringatan 1 → Peringatan 2 → draf `SP-1` (tanpa auto-eskalasi SP-2/SP-3), penerbitan resmi dengan pengisian nomor surat manual oleh Admin Global/Super Admin, serta reset siklus ber-audit.
+6. **Keamanan Media Privat:** Berkas presensi, kegiatan, surat tugas, izin, SP, dan avatar disimpan pada `storage/app/private` dan diakses terotorisasi melalui `/media/{path}`.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Dokumentasi Operasional & Panduan
+- [Panduan Instalasi & Konfigurasi Produksi](docs/PANDUAN_INSTALASI_DAN_KONFIGURASI_PRODUKSI.md)
+- [Panduan Pengguna Administrator](docs/PANDUAN_ADMIN.md)
+- [Panduan Pengguna Kepala Bidang (Kabid)](docs/PANDUAN_KABID.md)
+- [Panduan Pengguna Pegawai PPPK](docs/PANDUAN_PEGAWAI.md)
+- [SOP Backup & Restore](docs/SOP_BACKUP_DAN_RESTORE.md)
+- [Runbook Penanganan Error](docs/RUNBOOK_PENANGANAN_ERROR.md)
+- [SOP Serah Terima Administrator](docs/SOP_SERAH_TERIMA_ADMINISTRATOR.md)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
+## Pengujian Otomatis
+Jalankan seluruh rangkaian tes fitur & integritas:
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+php artisan test
 ```
-
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).

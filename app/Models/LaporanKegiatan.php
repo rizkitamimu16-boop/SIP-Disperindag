@@ -2,9 +2,12 @@
 
 namespace App\Models;
 
+use App\Support\SecureFileHandler;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class LaporanKegiatan extends Model
 {
@@ -27,15 +30,22 @@ class LaporanKegiatan extends Model
         'kategori_kualitas',
         'catatan_kualitas',
         'status_verifikasi',
+        'diverifikasi_oleh',
+        'tanggal_verifikasi',
+        'jumlah_revisi',
+        'terakhir_direvisi_pada',
     ];
 
     protected function casts(): array
     {
         return [
-            'tanggal'             => 'date',
-            'is_tugas_lapangan'   => 'boolean',
-            'nilai_produktivitas' => 'float',
-            'nilai_kualitas'      => 'float',
+            'tanggal'                => 'date',
+            'is_tugas_lapangan'      => 'boolean',
+            'nilai_produktivitas'    => 'float',
+            'nilai_kualitas'         => 'float',
+            'jumlah_revisi'          => 'integer',
+            'terakhir_direvisi_pada' => 'datetime',
+            'tanggal_verifikasi'     => 'datetime',
         ];
     }
 
@@ -49,19 +59,41 @@ class LaporanKegiatan extends Model
         return $this->pegawai();
     }
 
+    public function verifikator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'diverifikasi_oleh');
+    }
+
+    public function approvalLogs(): HasMany
+    {
+        return $this->hasMany(ApprovalLog::class, 'target_id')
+            ->where('modul', 'laporan_kegiatan')
+            ->latest('id');
+    }
+
+    public function getFotoUrlAttribute(): ?string
+    {
+        return SecureFileHandler::mediaUrl($this->foto);
+    }
+
+    public function getSuratTugasUrlAttribute(): ?string
+    {
+        return SecureFileHandler::mediaUrl($this->surat_tugas);
+    }
+
     public function getWaktuKirimFormattedAttribute(): string
     {
         if (!empty($this->waktu_kirim) && $this->waktu_kirim !== '00:00:00' && $this->waktu_kirim !== '00:00') {
             return date('H:i', strtotime($this->waktu_kirim));
         }
         if (!empty($this->created_at)) {
-            return \Carbon\Carbon::parse($this->created_at)->timezone('Asia/Makassar')->format('H:i');
+            return Carbon::parse($this->created_at)->timezone('Asia/Makassar')->format('H:i');
         }
         return '08:00';
     }
 
     /**
-     * Hitung skor produktivitas berdasarkan 4 subindikator PRD (§23):
+     * Hitung skor produktivitas berdasarkan 4 subindikator PRD:
      * 1. Kelengkapan Laporan (25%)
      * 2. Bukti Kegiatan / Foto (25%)
      * 3. Ketepatan Waktu Pelaporan (20%)
@@ -69,9 +101,8 @@ class LaporanKegiatan extends Model
      *
      * @return array{nilai: float, kategori: string, rincian: array}
      */
-    public static function hitungProduktivitas(array $data, int $pegawaiId): array
+    public static function hitungProduktivitas(array $data, int $pegawaiId, ?int $excludeId = null): array
     {
-        // 1. Kelengkapan Laporan (25%)
         $skorKelengkapan = 0;
         if (!empty($data['nama_kegiatan'])) {
             $skorKelengkapan += 5;
@@ -80,7 +111,7 @@ class LaporanKegiatan extends Model
             $skorKelengkapan += 5;
         }
         if (!empty($data['deskripsi'])) {
-            $deskripsiLen = strlen(trim($data['deskripsi']));
+            $deskripsiLen = strlen(trim((string) $data['deskripsi']));
             if ($deskripsiLen >= 20) {
                 $skorKelengkapan += 15;
             } elseif ($deskripsiLen > 0) {
@@ -88,35 +119,38 @@ class LaporanKegiatan extends Model
             }
         }
 
-        // 2. Bukti Kegiatan (25%)
         $skorBukti = !empty($data['foto']) ? 25 : 0;
 
-        // 3. Ketepatan Waktu Pelaporan (20%)
-        $tanggalKegiatan = !empty($data['tanggal']) ? \Carbon\Carbon::parse($data['tanggal'])->toDateString() : \Carbon\Carbon::today()->toDateString();
-        $hariIni = \Carbon\Carbon::today()->toDateString();
-        
-        $selisihHari = abs((int) \Carbon\Carbon::parse($tanggalKegiatan)->diffInDays(\Carbon\Carbon::parse($hariIni)));
+        $hariIni = Carbon::today('Asia/Makassar')->toDateString();
+        $tanggalKegiatan = !empty($data['tanggal'])
+            ? Carbon::parse($data['tanggal'], 'Asia/Makassar')->toDateString()
+            : $hariIni;
+
+        $tglObj = Carbon::parse($tanggalKegiatan, 'Asia/Makassar');
+        $todayObj = Carbon::parse($hariIni, 'Asia/Makassar');
+        $selisihHari = abs((int) $tglObj->diffInDays($todayObj));
 
         if ($tanggalKegiatan === $hariIni) {
-            $skorKetepatan = 20; // Tepat waktu hari H
-        } elseif ($selisihHari === 1 && \Carbon\Carbon::parse($tanggalKegiatan)->lt(\Carbon\Carbon::parse($hariIni))) {
-            $skorKetepatan = 10; // Terlambat 1 hari (H+1)
+            $skorKetepatan = 20;
+        } elseif ($selisihHari === 1 && $tglObj->lt($todayObj)) {
+            $skorKetepatan = 10;
         } else {
-            $skorKetepatan = 0; // > H+1 atau tanggal mendatang
+            $skorKetepatan = 0;
         }
 
-        // 4. Jumlah Kegiatan terhadap Target (30%)
-        // Target harian: minimal 1 kegiatan terlapor
-        $existingCount = self::where('pegawai_id', $pegawaiId)
-            ->where('tanggal', $tanggalKegiatan)
-            ->count();
-        $totalKegiatan = $existingCount + 1;
+        $query = self::where('pegawai_id', $pegawaiId)
+            ->whereDate('tanggal', $tanggalKegiatan)
+            ->where('status_verifikasi', '!=', 'Ditolak');
+        if ($excludeId) {
+            $query->where('id', '!=', $excludeId);
+        }
+
+        $totalKegiatan = $query->count() + 1;
         $targetHarian = 1;
         $skorJumlah = min(30, round(($totalKegiatan / $targetHarian) * 30, 2));
 
         $nilaiTotal = min(100.00, round($skorKelengkapan + $skorBukti + $skorKetepatan + $skorJumlah, 2));
 
-        // Kategori sesuai PRD §24
         if ($nilaiTotal >= 90) {
             $kategori = 'Sangat Baik';
         } elseif ($nilaiTotal >= 80) {
@@ -128,14 +162,14 @@ class LaporanKegiatan extends Model
         }
 
         return [
-            'nilai'     => (float) $nilaiTotal,
-            'kategori'  => $kategori,
-            'rincian'   => [
+            'nilai'    => (float) $nilaiTotal,
+            'kategori' => $kategori,
+            'rincian'  => [
                 'kelengkapan'     => $skorKelengkapan,
                 'bukti'           => $skorBukti,
                 'ketepatan_waktu' => $skorKetepatan,
                 'jumlah_kegiatan' => $skorJumlah,
-            ]
+            ],
         ];
     }
 }

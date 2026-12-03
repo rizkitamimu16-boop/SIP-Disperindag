@@ -1,4 +1,6 @@
 <script>
+    window.appRadiusMaksimal = {{ (int) (\App\Models\PengaturanKantor::getPengaturan()->radius_absensi_meter ?? 50) }};
+
     // Tab Switcher Dinamis
     function switchAdminTab(targetSectionId) {
         // Karena sekarang kita pakai route terpisah, script ini mungkin tidak lagi digunakan untuk memindah section,
@@ -18,133 +20,135 @@
     function renderAdminCharts() {
         if (typeof Chart === 'undefined') return;
 
-        // Jika halaman indeks-kinerja sudah menginisialisasi chart secara dinamis dari database, jangan timpa
-        if (window.adminRadarInstance || window.adminTrenInstance) return;
+        // Grafik IKP admin diinisialisasi langsung dari data real controller pada indeks-kinerja.
+        if (!window.chartData && !window.adminRadarInstance && !window.adminTrenInstance) {
+            return;
+        }
+    }
 
-        // 1. Radar Chart 3 Indikator (IKP Dinamis)
-        const ctxRadar = document.getElementById('chartAdminRadarKinerja');
-        if (ctxRadar) {
-            if (adminRadarInstance) adminRadarInstance.destroy();
-            const bKehadiran = typeof window.appBobotKehadiran !== 'undefined' ? window.appBobotKehadiran : 60;
-            const bProduktivitas = typeof window.appBobotProduktivitas !== 'undefined' ? window.appBobotProduktivitas : 25;
-            const bKualitas = typeof window.appBobotKualitas !== 'undefined' ? window.appBobotKualitas : 15;
-            adminRadarInstance = new Chart(ctxRadar.getContext('2d'), {
-                type: 'radar',
-                data: {
-                    labels: [`Kehadiran (${bKehadiran}%)`, `Produktivitas (${bProduktivitas}%)`, `Kualitas (${bKualitas}%)`],
-                    datasets: [{
-                        label: 'Rata-Rata Capaian SKPD',
-                        data: [88, 92, 85],
-                        backgroundColor: 'rgba(13, 34, 64, 0.2)',
-                        borderColor: '#0D2240',
-                        borderWidth: 2.5,
-                        pointBackgroundColor: '#0D2240',
-                        pointBorderColor: '#FFFFFF',
-                        pointRadius: 4
-                    }, {
-                        label: 'Standar Minimal Target',
-                        data: [80, 80, 80],
-                        backgroundColor: 'rgba(239, 68, 68, 0.05)',
-                        borderColor: '#EF4444',
-                        borderWidth: 1.5,
-                        borderDash: [4, 4],
-                        pointRadius: 0
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        r: {
-                            min: 50,
-                            max: 100,
-                            ticks: { stepSize: 10, font: { size: 10 } },
-                            pointLabels: { font: { size: 11, weight: 'bold' } }
-                        }
-                    },
-                    plugins: {
-                        legend: {
-                            position: 'bottom',
-                            labels: { font: { size: 11 }, boxWidth: 12 }
-                        }
-                    }
-                }
-            });
+    // Helper skala sumbu Y dinamis untuk grafik kuantitatif (jumlah laporan / volume)
+    function computeDynamicQuantitativeScale(values) {
+        const numericValues = (Array.isArray(values) ? values : [])
+            .map(v => Number(v))
+            .filter(v => Number.isFinite(v) && v >= 0);
+
+        const maxVal = numericValues.length > 0 ? Math.max(...numericValues) : 0;
+
+        if (maxVal === 0) {
+            return { max: 5, stepSize: 1 };
+        }
+        if (maxVal === 1) {
+            return { max: 2, stepSize: 1 };
+        }
+        if (maxVal <= 8) {
+            return { max: maxVal + 1, stepSize: 1 };
+        }
+        if (maxVal <= 16) {
+            const step = 2;
+            return { max: Math.ceil((maxVal + 1) / step) * step, stepSize: step };
+        }
+        if (maxVal <= 40) {
+            const step = 5;
+            return { max: Math.ceil((maxVal + 1) / step) * step, stepSize: step };
         }
 
-        // 2. Line Chart Tren 6 Bulan
-        const ctxTren = document.getElementById('chartAdminTrenKinerja');
-        if (ctxTren) {
-            if (adminTrenInstance) adminTrenInstance.destroy();
-            adminTrenInstance = new Chart(ctxTren.getContext('2d'), {
-                type: 'line',
-                data: {
-                    labels: ['Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep'],
-                    datasets: [{
-                        label: 'Indeks Rata-Rata SKPD',
-                        data: [82.5, 84.1, 85.0, 86.2, 87.1, 87.5],
-                        borderColor: '#0D2240',
-                        backgroundColor: 'rgba(13, 34, 64, 0.08)',
-                        borderWidth: 2.5,
-                        fill: true,
-                        tension: 0.35,
-                        pointBackgroundColor: '#0D2240',
-                        pointBorderColor: '#FFFFFF',
-                        pointBorderWidth: 2,
-                        pointRadius: 5
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false }
-                    },
-                    scales: {
-                        y: {
-                            min: 70,
-                            max: 100,
-                            grid: { color: '#F1F5F9' },
-                            ticks: { font: { size: 11 } }
-                        },
-                        x: {
-                            grid: { display: false },
-                            ticks: { font: { size: 11 } }
-                        }
-                    }
-                }
-            });
-        }
+        const rawStep = Math.max(10, Math.ceil((maxVal * 1.15) / 6));
+        const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+        const niceStep = Math.ceil(rawStep / magnitude) * magnitude;
+        const max = Math.ceil((maxVal + niceStep * 0.25) / niceStep) * niceStep;
+
+        return {
+            max: Math.max(max, maxVal + 1),
+            stepSize: niceStep
+        };
+    }
+    window.computeDynamicQuantitativeScale = computeDynamicQuantitativeScale;
+
+    function buildQuantitativeYAxisOptions(values) {
+        const scale = computeDynamicQuantitativeScale(values);
+        return {
+            beginAtZero: true,
+            min: 0,
+            max: scale.max,
+            suggestedMax: scale.max,
+            grid: { color: '#F1F5F9' },
+            ticks: {
+                stepSize: scale.stepSize,
+                precision: 0,
+                font: { size: 10 }
+            }
+        };
     }
 
     // Inisialisasi Chart.js untuk Laporan Kegiatan
     let kegiatanBidangInstance = null;
     let kegiatanTrenInstance = null;
 
+    function updateKegiatanCharts(bidangPayload, trenPayload, badges) {
+        if (badges) {
+            const bidangBadgeEl = document.getElementById('bidangChartBadge');
+            const trenBadgeEl = document.getElementById('trenChartBadge');
+            if (bidangBadgeEl && badges.bidangLabel) {
+                bidangBadgeEl.textContent = badges.bidangLabel;
+            }
+            if (trenBadgeEl && badges.trenLabel) {
+                trenBadgeEl.textContent = badges.trenLabel;
+            }
+        }
+
+        if (kegiatanBidangInstance && bidangPayload) {
+            const bLabels = Array.isArray(bidangPayload.labels) ? bidangPayload.labels : [];
+            const bMasuk = Array.isArray(bidangPayload.masuk) ? bidangPayload.masuk : [];
+            const bVerif = Array.isArray(bidangPayload.terverifikasi) ? bidangPayload.terverifikasi : [];
+            const bScale = computeDynamicQuantitativeScale([...bMasuk, ...bVerif]);
+
+            kegiatanBidangInstance.data.labels = bLabels;
+            kegiatanBidangInstance.data.datasets[0].data = bMasuk;
+            kegiatanBidangInstance.data.datasets[1].data = bVerif;
+            kegiatanBidangInstance.options.scales.y.max = bScale.max;
+            kegiatanBidangInstance.options.scales.y.suggestedMax = bScale.max;
+            kegiatanBidangInstance.options.scales.y.ticks.stepSize = bScale.stepSize;
+            kegiatanBidangInstance.update('none');
+        }
+
+        if (kegiatanTrenInstance && trenPayload) {
+            const tLabels = Array.isArray(trenPayload.labels) ? trenPayload.labels : [];
+            const tData = Array.isArray(trenPayload.data) ? trenPayload.data : [];
+            const tScale = computeDynamicQuantitativeScale(tData);
+
+            kegiatanTrenInstance.data.labels = tLabels;
+            kegiatanTrenInstance.data.datasets[0].data = tData;
+            kegiatanTrenInstance.options.scales.y.max = tScale.max;
+            kegiatanTrenInstance.options.scales.y.suggestedMax = tScale.max;
+            kegiatanTrenInstance.options.scales.y.ticks.stepSize = tScale.stepSize;
+            kegiatanTrenInstance.update('none');
+        }
+    }
+    window.updateKegiatanCharts = updateKegiatanCharts;
+
     function renderKegiatanCharts() {
-        if (typeof Chart === 'undefined') return;
+        if (typeof Chart === 'undefined' || !window.chartDataKegiatan) return;
 
         // 1. Bar Chart: Laporan Per Bidang
         const ctxBidang = document.getElementById('chartLaporanBidang');
         if (ctxBidang) {
             if (kegiatanBidangInstance) kegiatanBidangInstance.destroy();
-            
-            let dataMasuk = [35, 42, 28, 31];
-            let dataTerverifikasi = [32, 39, 26, 29];
-            if (window.chartDataKegiatan) {
-                dataMasuk = window.chartDataKegiatan.bidangMasuk;
-                dataTerverifikasi = window.chartDataKegiatan.bidangTerverifikasi;
-            }
-            
+
+            const dataLabels = Array.isArray(window.chartDataKegiatan.bidangLabels) && window.chartDataKegiatan.bidangLabels.length > 0
+                ? window.chartDataKegiatan.bidangLabels
+                : ['Perindustrian', 'Perdagangan', 'Sekretariat', 'Perlindungan Konsumen'];
+            const dataMasuk = Array.isArray(window.chartDataKegiatan.bidangMasuk) ? window.chartDataKegiatan.bidangMasuk : [];
+            const dataTerverifikasi = Array.isArray(window.chartDataKegiatan.bidangTerverifikasi) ? window.chartDataKegiatan.bidangTerverifikasi : [];
+
             kegiatanBidangInstance = new Chart(ctxBidang.getContext('2d'), {
                 type: 'bar',
                 data: {
-                    labels: ['Perindustrian', 'Perdagangan', 'Sekretariat', 'Perlindungan Konsumen'],
+                    labels: dataLabels,
                     datasets: [
                         {
                             label: 'Laporan Masuk',
                             data: dataMasuk,
-                            backgroundColor: '#0D2240',
+                            backgroundColor: '#2962FF',
                             borderRadius: 6,
                             barPercentage: 0.55
                         },
@@ -167,11 +171,7 @@
                         }
                     },
                     scales: {
-                        y: {
-                            beginAtZero: true,
-                            grid: { color: '#F1F5F9' },
-                            ticks: { stepSize: 10, font: { size: 10 } }
-                        },
+                        y: buildQuantitativeYAxisOptions([...dataMasuk, ...dataTerverifikasi]),
                         x: {
                             grid: { display: false },
                             ticks: { font: { size: 10, weight: '600' } }
@@ -181,18 +181,14 @@
             });
         }
 
-        // 2. Line Chart: Tren Pengumpulan Harian (7 Hari Terakhir)
+        // 2. Line Chart: Tren Pengumpulan Harian
         const ctxTren = document.getElementById('chartLaporanTren');
         if (ctxTren) {
             if (kegiatanTrenInstance) kegiatanTrenInstance.destroy();
-            
-            let trenLabels = ['01 Sep', '02 Sep', '03 Sep', '04 Sep', '05 Sep', '06 Sep', '07 Sep'];
-            let trenData = [18, 22, 25, 20, 28, 24, 31];
-            if (window.chartDataKegiatan) {
-                trenLabels = window.chartDataKegiatan.trenLabels;
-                trenData = window.chartDataKegiatan.trenData;
-            }
-            
+
+            const trenLabels = Array.isArray(window.chartDataKegiatan.trenLabels) ? window.chartDataKegiatan.trenLabels : [];
+            const trenData = Array.isArray(window.chartDataKegiatan.trenData) ? window.chartDataKegiatan.trenData : [];
+
             kegiatanTrenInstance = new Chart(ctxTren.getContext('2d'), {
                 type: 'line',
                 data: {
@@ -200,12 +196,12 @@
                     datasets: [{
                         label: 'Volume Laporan',
                         data: trenData,
-                        borderColor: '#0284C7',
-                        backgroundColor: 'rgba(2, 132, 199, 0.1)',
+                        borderColor: '#2962FF',
+                        backgroundColor: 'rgba(41, 98, 255, 0.12)',
                         borderWidth: 2.5,
                         fill: true,
                         tension: 0.35,
-                        pointBackgroundColor: '#0284C7',
+                        pointBackgroundColor: '#2962FF',
                         pointBorderColor: '#FFFFFF',
                         pointBorderWidth: 2,
                         pointRadius: 4,
@@ -219,11 +215,7 @@
                         legend: { display: false }
                     },
                     scales: {
-                        y: {
-                            beginAtZero: true,
-                            grid: { color: '#F1F5F9' },
-                            ticks: { stepSize: 10, font: { size: 10 } }
-                        },
+                        y: buildQuantitativeYAxisOptions(trenData),
                         x: {
                             grid: { display: false },
                             ticks: { font: { size: 10 } }
@@ -234,12 +226,13 @@
         }
     }
 
-    // Panggil render chart saat DOM loaded
+    // Panggil render chart segera saat DOM siap
     document.addEventListener('DOMContentLoaded', () => {
-        setTimeout(() => {
-            renderAdminCharts();
-            renderKegiatanCharts();
-        }, 100);
+        renderAdminCharts();
+        renderKegiatanCharts();
+        if (window.__pendingKegiatanChartSync) {
+            window.__pendingKegiatanChartSync();
+        }
     });
 
     // Fungsi Buka & Tutup Modal
@@ -276,9 +269,9 @@
         const statusEl = document.getElementById('detailStatus');
         if (statusEl) {
             if (status === 'Cuti') {
-                statusEl.className = 'font-bold text-amber-700';
+                statusEl.className = 'font-bold text-sip-warning-text';
             } else {
-                statusEl.className = 'font-bold text-emerald-700';
+                statusEl.className = 'font-bold text-sip-success-text';
             }
         }
 
@@ -296,12 +289,45 @@
     };
 
     function openBuktiFotoModal(nama, jam, jarak, status, fotoUrl) {
+        const radiusMax = window.appRadiusMaksimal || 50;
         document.getElementById('fotoModalNama').textContent = nama;
         document.getElementById('fotoModalJam').textContent = jam;
-        document.getElementById('fotoModalJarak').textContent = `${jarak} (Maks 50m)`;
+        document.getElementById('fotoModalJarak').textContent = `${jarak} (Maks ${radiusMax}m)`;
         document.getElementById('fotoModalStatus').textContent = status;
         document.getElementById('fotoModalImage').src = fotoUrl;
         openModal('modalBuktiFoto');
+    }
+
+    function openFotoLaporanDariTombol(btn) {
+        openFotoLaporanModal(
+            btn.getAttribute('data-nama') || '-',
+            btn.getAttribute('data-judul') || '-',
+            btn.getAttribute('data-url') || ''
+        );
+    }
+
+    function konfirmasiHapusKegiatan(btn) {
+        const form = btn ? btn.closest('form') : null;
+        if (!form) return;
+        const namaPegawai = btn.getAttribute('data-nama') || '';
+        const judulKegiatan = btn.getAttribute('data-kegiatan') || '';
+        const detailInfo = judulKegiatan
+            ? `Laporan "${judulKegiatan}"${namaPegawai ? ` milik ${namaPegawai}` : ''} beserta lampirannya akan dihapus permanen dari sistem.`
+            : 'Laporan kegiatan beserta lampirannya akan dihapus permanen dari sistem.';
+        Swal.fire({
+            icon: 'warning',
+            title: 'Hapus Laporan Kegiatan?',
+            text: detailInfo,
+            showCancelButton: true,
+            confirmButtonColor: '#DC2626',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Ya, Hapus',
+            cancelButtonText: 'Batal',
+        }).then((res) => {
+            if (res.isConfirmed) {
+                form.submit();
+            }
+        });
     }
 
     function openFotoLaporanModal(nama, kegiatan, fotoUrl) {
@@ -328,130 +354,7 @@
         openModal('modalFotoLaporan');
     }
 
-    // Database Lampiran Dokumen Pengajuan Pegawai
-    const lampiranDatabase = {
-        'Andi Saputra': {
-            tipe: 'sk_cuti',
-            jenis: 'SK Cuti Tahunan',
-            badge: 'SK Cuti Sah',
-            judulDokumen: 'SURAT KEPUTUSAN PEMBERIAN CUTI TAHUNAN',
-            nomorSurat: '800/DISPERDAGIN/SK-CUTI/041/IX/2026',
-            pegawai: 'Andi Saputra',
-            nip: '19880314 201101 1 002',
-            pangkat: 'Penata Muda / III/a',
-            jabatan: 'Analis Perdagangan Ahli Pertama',
-            bidang: 'Perdagangan',
-            tanggal: '10 – 12 September 2026 (3 Hari Kerja)',
-            alasan: 'Keperluan keluarga mendesak dan urusan pribadi tahunan di luar daerah.',
-            dasar: 'Surat Permohonan Cuti Tahunan Pegawai tertanggal 05 September 2026 dan Peraturan Pemerintah Nomor 11 Tahun 2017 tentang Manajemen Pegawai Negeri Sipil / PPPK.',
-            pernyataan: 'MEMBERIKAN IZIN CUTI TAHUNAN KEPADA:',
-            lokasi: '-',
-            ketentuan: 'Selama menjalankan cuti tahunan, hak penghasilan tetap diberikan sesuai perundang-undangan dan setelah berakhirnya masa cuti ini pegawai wajib aktif kembali bertugas.',
-            tanggalPengesahan: 'Pada tanggal 08 September 2026',
-            penandatangan: 'Drs. H. M. Dahlan, M.Si',
-            nipPenandatangan: '19680512 199403 1 005',
-            jabatanPenandatangan: 'Kepala Dinas Perdagangan dan Perindustrian Kota Gorontalo',
-            namaFile: 'SK_Cuti_Tahunan_Andi_Saputra.pdf',
-            ukuranFile: '245 KB'
-        },
-        'Rani Ayu Pratiwi': {
-            tipe: 'spt_dinas',
-            jenis: 'Surat Perintah Tugas (SPT)',
-            badge: 'SPT Penugasan Sah',
-            judulDokumen: 'SURAT PERINTAH TUGAS (SPT)',
-            nomorSurat: '090/DISPERDAGIN/SPT-DL/218/VIII/2026',
-            pegawai: 'Rani Ayu Pratiwi',
-            nip: '19950620 202203 2 007',
-            pangkat: 'Pengatur / II/c',
-            jabatan: 'Staf PPPK / Petugas Pemantau Pasar',
-            bidang: 'Perdagangan',
-            tanggal: '19 Agustus 2026 (1 Hari Penuh - 08:00 s/d 17:00 WITA)',
-            alasan: 'Melaksanakan monitoring ketersediaan dan kestabilan harga komoditas pangan pokok beras, gula, dan minyak goreng.',
-            dasar: 'Instruksi Walikota Gorontalo Nomor 04 Tahun 2026 tentang Pengendalian Inflasi Daerah (TPID) dan Surat Tugas Kepala DISPERDAGIN Kota Gorontalo.',
-            pernyataan: 'MEMERINTAHKAN KEPADA:',
-            lokasi: 'Pasar Sentral & Pasar Sentuh Kota Gorontalo',
-            ketentuan: 'Setelah melaksanakan perintah penugasan ini, yang bersangkutan wajib membuat dan menyerahkan laporan hasil pelaksanaan tugas kepada atasan langsung.',
-            tanggalPengesahan: 'Pada tanggal 18 Agustus 2026',
-            penandatangan: 'Drs. H. M. Dahlan, M.Si',
-            nipPenandatangan: '19680512 199403 1 005',
-            jabatanPenandatangan: 'Kepala Dinas Perdagangan dan Perindustrian Kota Gorontalo',
-            namaFile: 'SPT_Dinas_Luar_Rani_Ayu.pdf',
-            ukuranFile: '318 KB'
-        },
-        'Siti Rahmawati': {
-            tipe: 'surat_sakit',
-            jenis: 'Surat Keterangan Sakit Dokter',
-            badge: 'Keterangan Medis',
-            judulDokumen: 'SURAT KETERANGAN PEMERIKSAAN MEDIS',
-            nomorSurat: '445/RSUD-AS/SKD/IX/2026/892',
-            pegawai: 'Siti Rahmawati',
-            nip: '19920411 201903 2 004',
-            pangkat: 'Penata Muda / III/a',
-            jabatan: 'Pengelola Pengadaan Barang/Jasa',
-            bidang: 'Sekretariat',
-            tanggal: '15 – 16 September 2026 (2 Hari Istirahat Medis)',
-            alasan: 'Pasien didiagnosis Febris Observasi (Gejala Demam & Flu Berat) dan memerlukan istirahat tirah baring selama 2 hari kerja.',
-            dasar: 'Surat Keterangan Pemeriksaan Kesehatan dari Fasilitas Pelayanan Kesehatan RSUD Prof. Dr. H. Aloei Saboe Kota Gorontalo.',
-            pernyataan: 'MENERANGKAN DENGAN SEBENARNYA BAHWA:',
-            lokasi: 'Poliklinik Rawat Jalan RSUD Aloei Saboe',
-            ketentuan: 'Surat keterangan ini diberikan sebagai bukti pendukung resmi permohonan dispensasi izin sakit pegawai.',
-            tanggalPengesahan: 'Pada tanggal 15 September 2026',
-            penandatangan: 'dr. Hendra Pratama, Sp.PD',
-            nipPenandatangan: 'SIP. 503/SIP-DOK/DINKES/2024/112',
-            jabatanPenandatangan: 'Dokter Pemeriksa RSUD Prof. Dr. H. Aloei Saboe',
-            namaFile: 'Surat_Keterangan_Sakit_Siti.pdf',
-            ukuranFile: '180 KB'
-        },
-        'Dedi Kurniawan': {
-            tipe: 'spt_dinas',
-            jenis: 'Surat Perintah Tugas (SPT)',
-            badge: 'SPT Penugasan Sah',
-            judulDokumen: 'SURAT PERINTAH TUGAS (SPT)',
-            nomorSurat: '090/DISPERDAGIN/SPT-MET/192/VIII/2026',
-            pegawai: 'Dedi Kurniawan',
-            nip: '19890115 201402 1 003',
-            pangkat: 'Penata Muda Tk. I / III/b',
-            jabatan: 'Penera Terampil / Pengawas Kemetrologian',
-            bidang: 'Perlindungan Konsumen',
-            tanggal: '20 Agustus 2026 (1 Hari Penuh)',
-            alasan: 'Melaksanakan tera ulang timbangan meja, timbangan pegas, dan alat UTTP di Pasar Sentral Kota Gorontalo.',
-            dasar: 'Program Kerja Pelayanan Tera dan Tera Ulang UTTP Tahun Anggaran 2026 Dinas Perdagangan dan Perindustrian Kota Gorontalo.',
-            pernyataan: 'MEMERINTAHKAN KEPADA:',
-            lokasi: 'Kios Pasar Tradisional & Pasar Sentral Kota Gorontalo',
-            ketentuan: 'Melaksanakan tugas dengan penuh tanggung jawab dan berkoordinasi dengan pengelola pasar serta menyerahkan berita acara tera ulang.',
-            tanggalPengesahan: 'Pada tanggal 19 Agustus 2026',
-            penandatangan: 'Drs. H. M. Dahlan, M.Si',
-            nipPenandatangan: '19680512 199403 1 005',
-            jabatanPenandatangan: 'Kepala Dinas Perdagangan dan Perindustrian Kota Gorontalo',
-            namaFile: 'SPT_Tera_Ulang_Dedi.pdf',
-            ukuranFile: '412 KB'
-        },
-        'Budi Santoso': {
-            tipe: 'sk_cuti',
-            jenis: 'SK Cuti Tahunan',
-            badge: 'SK Cuti Sah',
-            judulDokumen: 'SURAT KEPUTUSAN PEMBERIAN CUTI TAHUNAN',
-            nomorSurat: '800/DISPERDAGIN/SK-CUTI/038/VIII/2026',
-            pegawai: 'Budi Santoso',
-            nip: '19861103 201001 1 006',
-            pangkat: 'Penata / III/c',
-            jabatan: 'Penyuluh Perindag Ahli Muda',
-            bidang: 'Perindustrian',
-            tanggal: '25 – 27 Agustus 2026 (3 Hari Kerja)',
-            alasan: 'Melaksanakan cuti tahunan terencana untuk menghadiri prosesi pernikahan keluarga kandung.',
-            dasar: 'Surat Permohonan Cuti Tahunan Pegawai Nomor 800/038/CUTI/2026 tanggal 18 Agustus 2026.',
-            pernyataan: 'MEMBERIKAN IZIN CUTI TAHUNAN KEPADA:',
-            lokasi: '-',
-            ketentuan: 'Pegawai bersangkutan telah memenuhi syarat hak cuti tahunan berjalan dan wajib masuk kerja kembali tepat waktu.',
-            tanggalPengesahan: 'Pada tanggal 22 Agustus 2026',
-            penandatangan: 'Drs. H. M. Dahlan, M.Si',
-            nipPenandatangan: '19680512 199403 1 005',
-            jabatanPenandatangan: 'Kepala Dinas Perdagangan dan Perindustrian Kota Gorontalo',
-            namaFile: 'SK_Cuti_Tahunan_Budi.pdf',
-            ukuranFile: '260 KB'
-        }
-    };
-
+    // Pengelolaan lampiran pengajuan terintegrasi dengan penyimpanan berkas sistem
     let activePreviewLampiran = null;
     let currentReviewLampiranData = null;
 
@@ -459,171 +362,43 @@
         if (!data) return;
         activePreviewLampiran = data;
 
-        // Set Title & Badge
         const titleEl = document.getElementById('lampiranModalTitle');
         const badgeEl = document.getElementById('lampiranModalBadge');
-        if (titleEl) titleEl.textContent = `Preview ${data.jenis}`;
+        if (titleEl && data.jenis) titleEl.textContent = `Preview ${data.jenis}`;
         if (badgeEl) {
             badgeEl.textContent = data.badge || 'Resmi Terverifikasi';
-            if (data.tipe === 'spt_dinas') {
-                badgeEl.className = 'px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-blue-500/20 text-blue-300 border border-blue-500/30';
-            } else if (data.tipe === 'surat_sakit') {
-                badgeEl.className = 'px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30';
-            } else {
-                badgeEl.className = 'px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-            }
         }
 
-        // Set Surat Detail
-        const judulEl = document.getElementById('lampiranDocJudul');
-        const nomorEl = document.getElementById('lampiranDocNomor');
-        const dasarEl = document.getElementById('lampiranDocDasar');
-        const pernyataanEl = document.getElementById('lampiranDocPernyataan');
-
-        if (judulEl) judulEl.textContent = data.judulDokumen || data.jenis.toUpperCase();
-        if (nomorEl) nomorEl.textContent = `Nomor: ${data.nomorSurat}`;
-        if (dasarEl) dasarEl.textContent = data.dasar;
-        if (pernyataanEl) pernyataanEl.textContent = data.pernyataan || 'MEMBERIKAN DISPENSASI KEPADA:';
-
-        // Set Pegawai Data
-        const namaEl = document.getElementById('lampiranDocNama');
-        const nipEl = document.getElementById('lampiranDocNip');
-        const pangkatEl = document.getElementById('lampiranDocPangkat');
-        const jabatanEl = document.getElementById('lampiranDocJabatan');
-        const bidangEl = document.getElementById('lampiranDocBidang');
-        const waktuEl = document.getElementById('lampiranDocWaktu');
-        const alasanEl = document.getElementById('lampiranDocAlasan');
-        const ketentuanEl = document.getElementById('lampiranDocKetentuan');
-
-        if (namaEl) namaEl.textContent = data.pegawai;
-        if (nipEl) nipEl.textContent = data.nip;
-        if (pangkatEl) pangkatEl.textContent = data.pangkat;
-        if (jabatanEl) jabatanEl.textContent = data.jabatan;
-        if (bidangEl) bidangEl.textContent = data.bidang;
-        if (waktuEl) waktuEl.textContent = data.tanggal;
-        if (alasanEl) alasanEl.textContent = data.alasan;
-        if (ketentuanEl) ketentuanEl.textContent = data.ketentuan;
-
-        // Lokasi Row (Jika SPT)
-        const lokasiRow = document.getElementById('lampiranDocLokasiRow');
-        const lokasiEl = document.getElementById('lampiranDocLokasi');
-        if (lokasiRow && lokasiEl) {
-            if (data.lokasi && data.lokasi !== '-') {
-                lokasiRow.classList.remove('hidden');
-                lokasiEl.textContent = data.lokasi;
-            } else {
-                lokasiRow.classList.add('hidden');
-            }
-        }
-
-        // Tanda Tangan & Pengesahan
-        const tglSahEl = document.getElementById('lampiranDocTanggalPengesahan');
-        const jabatanTtdEl = document.getElementById('lampiranDocJabatanTtd');
-        const namaTtdEl = document.getElementById('lampiranDocNamaTtd');
-        const nipTtdEl = document.getElementById('lampiranDocNipTtd');
-
-        if (tglSahEl) tglSahEl.textContent = data.tanggalPengesahan;
-        if (jabatanTtdEl) jabatanTtdEl.textContent = data.jabatanPenandatangan;
-        if (namaTtdEl) namaTtdEl.textContent = data.penandatangan;
-        if (nipTtdEl) nipTtdEl.textContent = data.nipPenandatangan ? `NIP. ${data.nipPenandatangan}` : '';
+        const setEl = (elId, val) => {
+            const el = document.getElementById(elId);
+            if (el) el.textContent = val || '-';
+        };
+        setEl('lampiranDocJudul', data.judulDokumen || '');
+        setEl('lampiranDocNomor', data.nomorSurat ? `Nomor: ${data.nomorSurat}` : '-');
+        setEl('lampiranDocDasar', data.dasar || '-');
+        setEl('lampiranDocPernyataan', data.pernyataan || 'MEMBERIKAN DISPENSASI KEPADA:');
+        setEl('lampiranDocNama', data.pegawai || '-');
+        setEl('lampiranDocNip', data.nip || '-');
+        setEl('lampiranDocPangkat', data.pangkat || '-');
+        setEl('lampiranDocJabatan', data.jabatan || '-');
+        setEl('lampiranDocBidang', data.bidang || '-');
+        setEl('lampiranDocWaktu', data.tanggal || '-');
+        setEl('lampiranDocAlasan', data.alasan || '-');
+        setEl('lampiranDocKetentuan', data.ketentuan || '-');
+        setEl('lampiranDocTanggalPengesahan', data.tanggalPengesahan || '-');
+        setEl('lampiranDocJabatanTtd', data.jabatanPenandatangan || '');
+        setEl('lampiranDocNamaTtd', data.penandatangan || '');
+        setEl('lampiranDocNipTtd', data.nipPenandatangan ? `NIP. ${data.nipPenandatangan}` : '');
 
         openModal('modalPreviewLampiranDokumen');
     }
 
-    function openLampiranByPegawai(nama) {
-        if (lampiranDatabase[nama]) {
-            openPreviewLampiranModal(lampiranDatabase[nama]);
-        } else {
-            alert(`Dokumen lampiran resmi untuk ${nama} sedang dalam proses sinkronisasi.`);
-        }
-    }
-
-    function openLampiranFromReviewModal() {
-        if (currentReviewLampiranData) {
-            openPreviewLampiranModal(currentReviewLampiranData);
-        }
-    }
-
     function unduhLampiranDokumen() {
-        if (!activePreviewLampiran) return;
-        alert(`Mengunduh Berkas Elektronik:\n• Berkas: ${activePreviewLampiran.namaFile}\n• Ukuran: ${activePreviewLampiran.ukuranFile}\n• Status: Berhasil diunduh dengan sertifikat digital sah.`);
+        window.print();
     }
 
     function cetakLampiranDokumen() {
         window.print();
-    }
-
-    function openReviewPengajuanModal(nama, jenis, waktu, alasan, customLampiran) {
-        document.getElementById('reviewModalNama').textContent = nama;
-        document.getElementById('reviewModalJenis').textContent = jenis;
-        document.getElementById('reviewModalWaktu').textContent = waktu;
-        document.getElementById('reviewModalAlasan').textContent = alasan;
-
-        currentReviewLampiranData = customLampiran || lampiranDatabase[nama] || {
-            tipe: 'dokumen',
-            jenis: `Lampiran ${jenis}`,
-            badge: 'Dokumen Sah',
-            judulDokumen: `SURAT PENDUKUNG PENGAJUAN ${jenis.toUpperCase()}`,
-            nomorSurat: '800/DISPERDAGIN/DISP/2026',
-            pegawai: nama,
-            nip: '19890115 201402 1 003',
-            pangkat: 'Penata Muda / III/a',
-            jabatan: 'Staf Pegawai',
-            bidang: 'DISPERDAGIN Kota Gorontalo',
-            tanggal: waktu,
-            alasan: alasan,
-            dasar: 'Surat Permohonan Pegawai Terverifikasi Sistem Absensi Digital DISPERDAGIN.',
-            pernyataan: 'DIBERIKAN KEPADA:',
-            lokasi: '-',
-            ketentuan: 'Dokumen pendukung permohonan dispensasi resmi kehadiran pegawai.',
-            tanggalPengesahan: 'Pada tanggal 08 September 2026',
-            penandatangan: 'Drs. H. M. Dahlan, M.Si',
-            nipPenandatangan: '19680512 199403 1 005',
-            jabatanPenandatangan: 'Kepala Dinas Perdagangan dan Perindustrian Kota Gorontalo',
-            namaFile: `Lampiran_${nama.replace(/\s+/g, '_')}.pdf`,
-            ukuranFile: '240 KB'
-        };
-
-        const lampiranLabel = document.getElementById('reviewModalLampiranLabel');
-        if (lampiranLabel && currentReviewLampiranData) {
-            lampiranLabel.textContent = `Lihat ${currentReviewLampiranData.jenis}`;
-        }
-
-        openModal('modalReviewPengajuan');
-    }
-
-    // Filter Tab Pengajuan (Semua / Pending / Approved)
-    window.filterPengajuan = function (status, btnElement) {
-        // Toggle tab style
-        const buttons = document.querySelectorAll('.pengajuan-tab-btn');
-        buttons.forEach(btn => {
-            btn.className = 'pengajuan-tab-btn px-3 py-1.5 text-gray-600 font-medium rounded-lg text-xs hover:text-gray-900 transition cursor-pointer';
-        });
-        if (btnElement) {
-            btnElement.className = 'pengajuan-tab-btn px-3 py-1.5 bg-white text-[#0D2240] font-bold rounded-lg text-xs shadow-2xs transition cursor-pointer';
-        }
-
-        // Filter Rows
-        const rows = document.querySelectorAll('#pengajuanTableBody tr[data-status]');
-        let visibleCount = 0;
-        rows.forEach(row => {
-            const rowStatus = row.getAttribute('data-status');
-            if (status === 'all' || rowStatus === status) {
-                row.classList.remove('hidden');
-                visibleCount++;
-            } else {
-                row.classList.add('hidden');
-            }
-        });
-
-        const emptyFilterRow = document.getElementById('pengajuanEmptyFilterRow');
-        if (emptyFilterRow) {
-            if (visibleCount === 0 && rows.length > 0) {
-                emptyFilterRow.classList.remove('hidden');
-            } else {
-                emptyFilterRow.classList.add('hidden');
-            }
-        }
     }
 
     function openPreviewSPModal(nama, tingkat, alasan, tanggal) {
@@ -634,9 +409,7 @@
         openModal('modalPreviewSP');
     }
 
-    function resetPasswordModal(nama) {
-        alert(`Tautan instruksi reset kata sandi berhasil dikirimkan ke email resmi dinas ${nama}.`);
-    }
+    // Pengelolaan password pegawai menggunakan alur reset token aman dari Data Pegawai
 
     document.addEventListener('DOMContentLoaded', () => {
         // Sidebar Mobile Toggle
@@ -660,12 +433,13 @@
             overlay.classList.add('hidden');
         });
 
-        // Live Clock Updates
+        // Live Clock Updates (Zona Waktu WITA)
         function updateClock() {
             const now = new Date();
-            const hours = String(now.getHours()).padStart(2, '0');
-            const minutes = String(now.getMinutes()).padStart(2, '0');
-            const seconds = String(now.getSeconds()).padStart(2, '0');
+            const witaTime = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
+            const hours = String(witaTime.getHours()).padStart(2, '0');
+            const minutes = String(witaTime.getMinutes()).padStart(2, '0');
+            const seconds = String(witaTime.getSeconds()).padStart(2, '0');
             const timeString = `${hours}:${minutes}:${seconds}`;
 
             const clockEl = document.getElementById('liveClock');
@@ -674,7 +448,7 @@
             const timeEl = document.getElementById('liveTime');
             if (timeEl) timeEl.textContent = `${timeString} WITA`;
 
-            const dateStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            const dateStr = now.toLocaleDateString('id-ID', { timeZone: 'Asia/Makassar', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
             const dateEl = document.getElementById('liveDate');
             if (dateEl) dateEl.textContent = dateStr;
 
@@ -717,16 +491,17 @@
             const qStatus = (filterAbsensiStatus ? filterAbsensiStatus.value.toLowerCase() : 'semua status');
             
             const rows = document.querySelectorAll('#tabelAbsensiBody tr.data-row');
+            const mobileCards = document.querySelectorAll('#mobileAbsensiList .absensi-mobile-card');
             let countVisible = 0;
 
-            rows.forEach(r => {
-                const nama = (r.getAttribute('data-nama') || '').toLowerCase();
-                const bidang = (r.getAttribute('data-bidang') || '').toLowerCase();
-                const status = (r.getAttribute('data-status') || '').toLowerCase();
-                const statusMasuk = (r.getAttribute('data-status-masuk') || '').toLowerCase();
-                const tanggal = r.getAttribute('data-tanggal') || '';
-                const bulan = r.getAttribute('data-bulan') || '';
-                const tahun = r.getAttribute('data-tahun') || '';
+            const matchesAbsensi = (el) => {
+                const nama = (el.getAttribute('data-nama') || '').toLowerCase();
+                const bidang = (el.getAttribute('data-bidang') || '').toLowerCase();
+                const status = (el.getAttribute('data-status') || '').toLowerCase();
+                const statusMasuk = (el.getAttribute('data-status-masuk') || '').toLowerCase();
+                const tanggal = el.getAttribute('data-tanggal') || '';
+                const bulan = el.getAttribute('data-bulan') || '';
+                const tahun = el.getAttribute('data-tahun') || '';
 
                 const matchNama = !qNama || nama.includes(qNama);
                 const matchBidang = (qBidang === 'semua bidang') || bidang.includes(qBidang);
@@ -734,7 +509,6 @@
                 const matchBulan = qTanggal ? true : ((qBulan === 'Semua Bulan') || (bulan === qBulan));
                 const matchTahun = qTanggal ? true : ((qTahun === 'Semua Tahun') || (tahun === qTahun));
 
-                // Matching status (Tepat Waktu, Terlambat, Alpha, Izin, Cuti, Sakit, Dinas Luar)
                 let matchStatus = false;
                 if (qStatus === 'semua status') {
                     matchStatus = true;
@@ -742,15 +516,23 @@
                     matchStatus = statusMasuk.includes('tepat waktu') || (status === 'hadir' && !statusMasuk.includes('terlambat'));
                 } else if (qStatus === 'terlambat') {
                     matchStatus = status.includes('terlambat') || statusMasuk.includes('terlambat');
+                } else if (qStatus === 'wfh') {
+                    matchStatus = status === 'wfh' || statusMasuk.includes('wfh');
+                } else if (qStatus === 'libur') {
+                    matchStatus = status === 'libur';
                 } else if (qStatus === 'alpha') {
-                    matchStatus = status.includes('alpha') || statusMasuk.includes('alpha') || statusMasuk.includes('belum hadir');
+                    matchStatus = status.includes('alpha') || statusMasuk.includes('alpha') || status === 'belum hadir';
                 } else if (['izin', 'cuti', 'sakit', 'dinas luar'].includes(qStatus)) {
                     matchStatus = status.includes(qStatus);
                 } else {
                     matchStatus = status.includes(qStatus) || statusMasuk.includes(qStatus);
                 }
 
-                if (matchNama && matchBidang && matchTanggal && matchBulan && matchTahun && matchStatus) {
+                return matchNama && matchBidang && matchTanggal && matchBulan && matchTahun && matchStatus;
+            };
+
+            rows.forEach(r => {
+                if (matchesAbsensi(r)) {
                     r.style.display = '';
                     countVisible++;
                 } else {
@@ -758,9 +540,17 @@
                 }
             });
 
+            mobileCards.forEach(card => {
+                card.style.display = matchesAbsensi(card) ? '' : 'none';
+            });
+
             const emptyRow = document.getElementById('emptyAbsensiRow');
             if (emptyRow) {
                 emptyRow.style.display = (countVisible === 0) ? '' : 'none';
+            }
+            const emptyMobile = document.getElementById('emptyAbsensiMobile');
+            if (emptyMobile) {
+                emptyMobile.style.display = (countVisible === 0) ? '' : 'none';
             }
 
             if (totalAbsensiFiltered) {
@@ -821,6 +611,200 @@
         const filterKegiatanStatus = document.getElementById('filterKegiatanStatus');
         const filterKegiatanActiveLabel = document.getElementById('filterKegiatanActiveLabel');
         const totalKegiatanFiltered = document.getElementById('totalKegiatanFiltered');
+        const initialKegiatanYear = filterKegiatanTahun ? filterKegiatanTahun.value : 'Semua Tahun';
+
+        function formatShortDateLabel(isoDate) {
+            if (!isoDate || !isoDate.includes('-')) return isoDate || '';
+            const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+            const parts = isoDate.split('-');
+            const monthIdx = Math.max(0, Math.min(11, parseInt(parts[1], 10) - 1));
+            const dayNum = parseInt(parts[2], 10);
+            return `${dayNum} ${monthsShort[monthIdx] || parts[1]}`;
+        }
+
+        function buildTrailingDateWindow(endIsoDate, daysCount) {
+            const keys = [];
+            const labels = [];
+            const [y, m, d] = endIsoDate.split('-').map(n => parseInt(n, 10));
+            const anchor = new Date(Date.UTC(y, m - 1, d));
+            for (let offset = daysCount - 1; offset >= 0; offset--) {
+                const dt = new Date(anchor.getTime() - offset * 86400000);
+                const iso = dt.toISOString().slice(0, 10);
+                keys.push(iso);
+                labels.push(formatShortDateLabel(iso));
+            }
+            return { keys, labels };
+        }
+
+        function syncKegiatanChartsWithFilter(allRows) {
+            if (!window.chartDataKegiatan || typeof window.updateKegiatanCharts !== 'function') return;
+
+            const qSearch = (filterKegiatanSearch ? filterKegiatanSearch.value.trim().toLowerCase() : '');
+            const isSelectBidang = filterKegiatanBidang && filterKegiatanBidang.tagName === 'SELECT';
+            const qBidang = (filterKegiatanBidang ? filterKegiatanBidang.value.toLowerCase() : 'semua bidang');
+            const isBidangFiltered = isSelectBidang && qBidang !== 'semua bidang';
+            const qTanggal = (filterKegiatanTanggal ? filterKegiatanTanggal.value : '');
+            const qBulan = (filterKegiatanBulan ? filterKegiatanBulan.value : 'Semua Bulan');
+            const qTahun = (filterKegiatanTahun ? filterKegiatanTahun.value : 'Semua Tahun');
+            const qStatus = (filterKegiatanStatus ? filterKegiatanStatus.value.toLowerCase() : 'semua status');
+
+            const isUserFiltered = Boolean(
+                qSearch ||
+                isBidangFiltered ||
+                qTanggal ||
+                qBulan !== 'Semua Bulan' ||
+                qStatus !== 'semua status' ||
+                (qTahun !== initialKegiatanYear)
+            );
+
+            const applySync = () => {
+                if (!isUserFiltered) {
+                    window.updateKegiatanCharts(
+                        {
+                            labels: window.chartDataKegiatan.bidangLabels || [],
+                            masuk: window.chartDataKegiatan.bidangMasuk || [],
+                            terverifikasi: window.chartDataKegiatan.bidangTerverifikasi || []
+                        },
+                        {
+                            labels: window.chartDataKegiatan.trenLabels || [],
+                            data: window.chartDataKegiatan.trenData || []
+                        },
+                        {
+                            bidangLabel: window.chartDataKegiatan.initialPeriodLabel || 'Periode Aktif',
+                            trenLabel: 'Live 7 Hari'
+                        }
+                    );
+                    return;
+                }
+
+                const matchesNonDate = (r) => {
+                    const nama = (r.getAttribute('data-nama') || '').toLowerCase();
+                    const bidang = (r.getAttribute('data-bidang') || '').toLowerCase();
+                    const kegiatan = (r.getAttribute('data-kegiatan') || '').toLowerCase();
+                    const status = (r.getAttribute('data-status') || '').toLowerCase();
+                    return (!qSearch || nama.includes(qSearch) || kegiatan.includes(qSearch)) &&
+                        ((qBidang === 'semua bidang') || bidang.includes(qBidang)) &&
+                        ((qStatus === 'semua status') || status.includes(qStatus));
+                };
+
+                const visibleRows = allRows.filter(r => r.style.display !== 'none');
+
+                const bLabels = Array.isArray(window.chartDataKegiatan.bidangLabels) && window.chartDataKegiatan.bidangLabels.length > 0
+                    ? window.chartDataKegiatan.bidangLabels
+                    : ['Perindustrian', 'Perdagangan', 'Sekretariat', 'Perlindungan Konsumen'];
+                const masukMap = {};
+                const verifMap = {};
+                bLabels.forEach(lbl => {
+                    masukMap[lbl] = 0;
+                    verifMap[lbl] = 0;
+                });
+
+                visibleRows.forEach(r => {
+                    const rawBidang = (r.getAttribute('data-bidang') || '').trim();
+                    const targetKey = bLabels.find(lbl => lbl.toLowerCase() === rawBidang.toLowerCase())
+                        || bLabels.find(lbl => rawBidang.toLowerCase().includes(lbl.toLowerCase()));
+                    if (!targetKey) return;
+                    masukMap[targetKey]++;
+                    const st = (r.getAttribute('data-status') || '').toLowerCase();
+                    if (st.includes('disetujui') || st.includes('terverifikasi')) {
+                        verifMap[targetKey]++;
+                    }
+                });
+
+                const bidangMasuk = bLabels.map(lbl => masukMap[lbl] || 0);
+                const bidangTerverifikasi = bLabels.map(lbl => verifMap[lbl] || 0);
+
+                const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+                let trenLabels = [];
+                let trenData = [];
+                let trenBadge = 'Live 7 Hari';
+                let bidangBadge = window.chartDataKegiatan.initialPeriodLabel || 'Periode Aktif';
+
+                if (qTanggal) {
+                    const win = buildTrailingDateWindow(qTanggal, 7);
+                    const countsByDay = {};
+                    win.keys.forEach(k => { countsByDay[k] = 0; });
+                    allRows.filter(matchesNonDate).forEach(r => {
+                        const tgl = r.getAttribute('data-tanggal') || '';
+                        if (Object.prototype.hasOwnProperty.call(countsByDay, tgl)) {
+                            countsByDay[tgl]++;
+                        }
+                    });
+                    trenLabels = win.labels;
+                    trenData = win.keys.map(k => countsByDay[k] || 0);
+                    trenBadge = 'Rentang 7 Hari';
+                    bidangBadge = formatShortDateLabel(qTanggal);
+                } else if (qBulan !== 'Semua Bulan') {
+                    const yrStr = qTahun !== 'Semua Tahun' ? qTahun : initialKegiatanYear;
+                    const yrNum = parseInt(yrStr, 10) || new Date().getFullYear();
+                    const mNum = Math.max(1, Math.min(12, parseInt(qBulan, 10) || 1));
+                    const daysInMonth = new Date(yrNum, mNum, 0).getDate();
+                    const dayCounts = new Array(daysInMonth).fill(0);
+
+                    visibleRows.forEach(r => {
+                        const tgl = r.getAttribute('data-tanggal') || '';
+                        const dayPart = parseInt((tgl.split('-')[2] || ''), 10);
+                        if (dayPart >= 1 && dayPart <= daysInMonth) {
+                            dayCounts[dayPart - 1]++;
+                        }
+                    });
+                    trenLabels = Array.from({ length: daysInMonth }, (_, idx) => String(idx + 1).padStart(2, '0'));
+                    trenData = dayCounts;
+                    const shortMonth = monthsShort[mNum - 1] || qBulan;
+                    const periodShort = qTahun !== 'Semua Tahun' ? `${shortMonth} ${yrStr}` : shortMonth;
+                    trenBadge = `Harian ${periodShort}`;
+                    bidangBadge = periodShort;
+                } else if (qTahun !== initialKegiatanYear) {
+                    const monthCounts = new Array(12).fill(0);
+                    visibleRows.forEach(r => {
+                        const mVal = parseInt(r.getAttribute('data-bulan') || '', 10);
+                        if (mVal >= 1 && mVal <= 12) {
+                            monthCounts[mVal - 1]++;
+                        }
+                    });
+                    trenLabels = monthsShort;
+                    trenData = monthCounts;
+                    const yrLabel = qTahun === 'Semua Tahun' ? 'Semua Tahun' : `Tahun ${qTahun}`;
+                    trenBadge = `Bulanan ${yrLabel}`;
+                    bidangBadge = yrLabel;
+                } else {
+                    const keys = Array.isArray(window.chartDataKegiatan.trenDateKeys) ? window.chartDataKegiatan.trenDateKeys : [];
+                    const countsByKey = {};
+                    keys.forEach(k => { countsByKey[k] = 0; });
+                    allRows.filter(matchesNonDate).forEach(r => {
+                        const tgl = r.getAttribute('data-tanggal') || '';
+                        if (Object.prototype.hasOwnProperty.call(countsByKey, tgl)) {
+                            countsByKey[tgl]++;
+                        }
+                    });
+                    trenLabels = window.chartDataKegiatan.trenLabels || [];
+                    trenData = keys.length > 0 ? keys.map(k => countsByKey[k] || 0) : (window.chartDataKegiatan.trenData || []);
+                    trenBadge = 'Live 7 Hari';
+                    if (isBidangFiltered) {
+                        bidangBadge = filterKegiatanBidang.value;
+                    }
+                }
+
+                window.updateKegiatanCharts(
+                    {
+                        labels: bLabels,
+                        masuk: bidangMasuk,
+                        terverifikasi: bidangTerverifikasi
+                    },
+                    {
+                        labels: trenLabels,
+                        data: trenData
+                    },
+                    {
+                        bidangLabel: bidangBadge,
+                        trenLabel: trenBadge
+                    }
+                );
+            };
+
+            window.__pendingKegiatanChartSync = applySync;
+            applySync();
+        }
 
         function applyKegiatanFilter() {
             const qSearch = (filterKegiatanSearch ? filterKegiatanSearch.value.trim().toLowerCase() : '');
@@ -831,16 +815,17 @@
             const qStatus = (filterKegiatanStatus ? filterKegiatanStatus.value.toLowerCase() : 'semua status');
 
             const rows = document.querySelectorAll('#tabelKegiatanBody tr.kegiatan-data-row');
+            const mobileCards = document.querySelectorAll('#mobileKegiatanList .kegiatan-mobile-card');
             let countVisible = 0;
 
-            rows.forEach(r => {
-                const nama = (r.getAttribute('data-nama') || '').toLowerCase();
-                const bidang = (r.getAttribute('data-bidang') || '').toLowerCase();
-                const kegiatan = (r.getAttribute('data-kegiatan') || '').toLowerCase();
-                const tanggal = r.getAttribute('data-tanggal') || '';
-                const bulan = r.getAttribute('data-bulan') || '';
-                const tahun = r.getAttribute('data-tahun') || '';
-                const status = (r.getAttribute('data-status') || '').toLowerCase();
+            const matchesKegiatan = (el) => {
+                const nama = (el.getAttribute('data-nama') || '').toLowerCase();
+                const bidang = (el.getAttribute('data-bidang') || '').toLowerCase();
+                const kegiatan = (el.getAttribute('data-kegiatan') || '').toLowerCase();
+                const tanggal = el.getAttribute('data-tanggal') || '';
+                const bulan = el.getAttribute('data-bulan') || '';
+                const tahun = el.getAttribute('data-tahun') || '';
+                const status = (el.getAttribute('data-status') || '').toLowerCase();
 
                 const matchSearch = !qSearch || nama.includes(qSearch) || kegiatan.includes(qSearch);
                 const matchBidang = (qBidang === 'semua bidang') || bidang.includes(qBidang);
@@ -849,7 +834,11 @@
                 const matchTahun = qTanggal ? true : ((qTahun === 'Semua Tahun') || (tahun === qTahun));
                 const matchStatus = (qStatus === 'semua status') || status.includes(qStatus);
 
-                if (matchSearch && matchBidang && matchTanggal && matchBulan && matchTahun && matchStatus) {
+                return matchSearch && matchBidang && matchTanggal && matchBulan && matchTahun && matchStatus;
+            };
+
+            rows.forEach(r => {
+                if (matchesKegiatan(r)) {
                     r.style.display = '';
                     countVisible++;
                 } else {
@@ -857,9 +846,17 @@
                 }
             });
 
+            mobileCards.forEach(card => {
+                card.style.display = matchesKegiatan(card) ? '' : 'none';
+            });
+
             const emptyRow = document.getElementById('emptyKegiatanRow');
             if (emptyRow) {
                 emptyRow.style.display = (countVisible === 0) ? '' : 'none';
+            }
+            const emptyMobile = document.getElementById('emptyKegiatanMobile');
+            if (emptyMobile) {
+                emptyMobile.style.display = (countVisible === 0) ? '' : 'none';
             }
 
             if (totalKegiatanFiltered) {
@@ -885,6 +882,55 @@
                     filterKegiatanActiveLabel.textContent = `Filter aktif: ${parts.join(' • ')}`;
                 }
             }
+
+            syncKegiatanChartsWithFilter(Array.from(rows));
+
+            // Sinkronkan URL tombol Export Data dengan filter aktif
+            const exportBtn = document.getElementById('btnExportKegiatanFiltered');
+            if (exportBtn) {
+                const baseUrl = exportBtn.getAttribute('data-base-url') || exportBtn.href.split('?')[0];
+                try {
+                    const urlObj = new URL(baseUrl, window.location.origin);
+                    if (filterKegiatanBidang && qBidang !== 'semua bidang') {
+                        urlObj.searchParams.set('bidang_kegiatan', filterKegiatanBidang.value);
+                    } else {
+                        urlObj.searchParams.delete('bidang_kegiatan');
+                    }
+                    if (qSearch) urlObj.searchParams.set('search_kegiatan', qSearch);
+                    else urlObj.searchParams.delete('search_kegiatan');
+
+                    if (filterKegiatanStatus && qStatus !== 'semua status') {
+                        urlObj.searchParams.set('status_kegiatan', qStatus === 'disetujui' ? 'disetujui' : (qStatus === 'ditolak' ? 'ditolak' : 'menunggu'));
+                    } else {
+                        urlObj.searchParams.delete('status_kegiatan');
+                    }
+
+                    if (qTanggal) {
+                        urlObj.searchParams.set('periode_kegiatan', 'rentang');
+                        urlObj.searchParams.set('start_date_kegiatan', qTanggal);
+                        urlObj.searchParams.set('end_date_kegiatan', qTanggal);
+                    } else if (qBulan !== 'Semua Bulan') {
+                        const yr = qTahun !== 'Semua Tahun' ? qTahun : new Date().getFullYear().toString();
+                        urlObj.searchParams.set('periode_kegiatan', 'bulanan');
+                        urlObj.searchParams.set('month_kegiatan', `${yr}-${qBulan}`);
+                    } else if (qTahun !== 'Semua Tahun') {
+                        urlObj.searchParams.set('periode_kegiatan', 'tahunan');
+                        urlObj.searchParams.set('year_kegiatan', qTahun);
+                    }
+                    // Halaman Monitoring Laporan Kegiatan menampilkan seluruh data terfilter (tanpa pagination),
+                    // sehingga tombol Export Data harus mengekspor seluruh hasil filter (per_page_kegiatan=all).
+                    urlObj.searchParams.set('per_page_kegiatan', 'all');
+                    exportBtn.href = urlObj.toString();
+                } catch (e) {}
+            }
+        }
+        window.applyKegiatanFilter = applyKegiatanFilter;
+
+        if (document.getElementById('tabelAbsensiBody')) {
+            applyAbsensiFilter();
+        }
+        if (document.getElementById('tabelKegiatanBody')) {
+            applyKegiatanFilter();
         }
 
         if (filterKegiatanSearch) filterKegiatanSearch.addEventListener('input', applyKegiatanFilter);
@@ -912,21 +958,12 @@
 
         window.resetFilterKegiatan = function () {
             if (filterKegiatanSearch) filterKegiatanSearch.value = '';
-            if (filterKegiatanBidang) filterKegiatanBidang.value = 'Semua Bidang';
+            if (filterKegiatanBidang && filterKegiatanBidang.tagName === 'SELECT') filterKegiatanBidang.value = 'Semua Bidang';
             if (filterKegiatanTanggal) filterKegiatanTanggal.value = '';
             if (filterKegiatanBulan) filterKegiatanBulan.value = 'Semua Bulan';
-            if (filterKegiatanTahun) filterKegiatanTahun.value = new Date().getFullYear().toString();
+            if (filterKegiatanTahun) filterKegiatanTahun.value = initialKegiatanYear || new Date().getFullYear().toString();
             if (filterKegiatanStatus) filterKegiatanStatus.value = 'Semua Status';
             applyKegiatanFilter();
-        };
-
-        window.approveKegiatan = function (btn, nama) {
-            const tr = btn.closest('tr');
-            if (tr) {
-                tr.setAttribute('data-status', 'Terverifikasi');
-                btn.parentElement.innerHTML = '<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold">Terverifikasi</span>';
-            }
-            alert(`Laporan kegiatan dari ${nama} berhasil disetujui & diverifikasi!`);
         };
 
         window.openReviewKegiatanModal = function (btn) {
@@ -940,7 +977,7 @@
             let prod = btn.getAttribute('data-prod');
             const kual = btn.getAttribute('data-kual');
 
-            document.getElementById('formReviewKegiatan').action = '/admin/laporan-kegiatan/' + id + '/verifikasi';
+            document.getElementById('formReviewKegiatan').action = `{{ url('admin/laporan-kegiatan') }}/${id}/verifikasi`;
             document.getElementById('modalReviewNama').textContent = nama;
             document.getElementById('modalReviewKegiatan').textContent = judul;
             document.getElementById('modalReviewTanggal').textContent = tanggal;
@@ -948,7 +985,7 @@
             
             const fotoContainer = document.getElementById('modalReviewFotoContainer');
             if (foto && foto !== '') {
-                document.getElementById('modalReviewFoto').src = foto.startsWith('http') ? foto : '/storage/' + foto;
+                document.getElementById('modalReviewFoto').src = (foto.startsWith('http') || foto.startsWith('/')) ? foto : `{{ url('media') }}/${foto}`;
                 fotoContainer.classList.remove('hidden');
             } else {
                 fotoContainer.classList.add('hidden');
@@ -957,7 +994,7 @@
             const suratContainer = document.getElementById('modalReviewSuratContainer');
             if (suratContainer) {
                 if (suratTugas && suratTugas !== '') {
-                    const fullSuratUrl = suratTugas.startsWith('http') ? suratTugas : '/storage/' + suratTugas;
+                    const fullSuratUrl = (suratTugas.startsWith('http') || suratTugas.startsWith('/')) ? suratTugas : `{{ url('media') }}/${suratTugas}`;
                     const isPdf = fullSuratUrl.toLowerCase().split('?')[0].endsWith('.pdf');
                     const imgContainer = document.getElementById('modalReviewSuratImageContainer');
                     const pdfContainer = document.getElementById('modalReviewSuratPdfContainer');
@@ -980,100 +1017,26 @@
                 }
             }
 
-            // Note: The modal might not have element 'modalReviewProduktivitas' and 'modalReviewKategoriProduktivitas' in this version,
-            // but we update the input values if they exist.
-            document.getElementById('inputKualitas').value = kual || '';
+            const inputKualEl = document.getElementById('inputKualitas');
+            if (inputKualEl) {
+                inputKualEl.value = kual || '';
+            }
+            if (typeof updateKategoriGrade === 'function') {
+                updateKategoriGrade(kual || '');
+            }
+            const catatanEl = document.getElementById('inputCatatanKualitas');
+            if (catatanEl) {
+                catatanEl.value = btn.getAttribute('data-catatan') || '';
+            }
             
             openModal('modalReviewKegiatanModalId');
-        };
 
-        window.approveKegiatanModal = function () {
-            const nama = document.getElementById('modalReviewNama').textContent;
-            closeModal('modalReviewKegiatanModalId');
-            alert(`Penilaian Kualitas untuk ${nama} berhasil disimpan!`);
+            const modalReviewEl = document.getElementById('modalReviewKegiatanModalId');
+            if (modalReviewEl) {
+                modalReviewEl.scrollTop = 0;
+                const innerPanel = modalReviewEl.querySelector('.overflow-y-auto') || modalReviewEl.firstElementChild;
+                if (innerPanel) innerPanel.scrollTop = 0;
+            }
         };
     });
-
-    function showInfoModal(type) {
-        const titleEl = document.getElementById('modalInfoTitle');
-        const subTitleEl = document.getElementById('modalInfoSubtitle');
-        const listEl = document.getElementById('modalInfoList');
-        const modal = document.getElementById('modalInfoPegawai');
-
-        let itemsHtml = '';
-
-        if (type === 'total') {
-            titleEl.textContent = 'Info Total Pegawai';
-            subTitleEl.textContent = 'Daftar pegawai terdaftar aktif';
-            const dummy = [
-                { name: 'Rani Ayu Pratiwi', detail: 'Sekretariat', color: 'text-gray-500' },
-                { name: 'Budi Santoso', detail: 'Perdagangan', color: 'text-gray-500' },
-                { name: 'Andi Saputra', detail: 'Perindustrian', color: 'text-gray-500' },
-                { name: 'Siti Aminah', detail: 'Perlindungan Konsumen', color: 'text-gray-500' },
-                { name: 'Reza Pahlevi', detail: 'Perdagangan', color: 'text-gray-500' }
-            ];
-            itemsHtml = renderInfoList(dummy);
-        } else if (type === 'hadir') {
-            titleEl.textContent = 'Info Pegawai Hadir';
-            subTitleEl.textContent = 'Daftar singkat pegawai yang hadir';
-            const dummy = [
-                { name: 'Rani Ayu Pratiwi', detail: '07:54', color: 'text-emerald-500' },
-                { name: 'Budi Santoso', detail: '07:45', color: 'text-emerald-500' },
-                { name: 'Andi Saputra', detail: '08:10 (Telat)', color: 'text-red-500' },
-                { name: 'Siti Aminah', detail: '07:30', color: 'text-emerald-500' }
-            ];
-            itemsHtml = renderInfoList(dummy);
-        } else if (type === 'izin') {
-            titleEl.textContent = 'Info Pegawai Izin/Sakit/Cuti';
-            subTitleEl.textContent = 'Pegawai yang tidak hadir dengan keterangan';
-            const dummy = [
-                { name: 'Reza Pahlevi', detail: 'Sakit', color: 'text-amber-500' },
-                { name: 'Dian Sastro', detail: 'Izin', color: 'text-amber-500' },
-                { name: 'Maya M', detail: 'Cuti', color: 'text-amber-500' }
-            ];
-            itemsHtml = renderInfoList(dummy);
-        } else if (type === 'dinas') {
-            titleEl.textContent = 'Info Pegawai Dinas Luar';
-            subTitleEl.textContent = 'Pegawai yang bertugas di luar kantor';
-            const dummy = [
-                { name: 'Hendra Setiawan', detail: 'Bimtek', color: 'text-blue-500' },
-                { name: 'Ratna Dewi', detail: 'Workshop', color: 'text-blue-500' },
-                { name: 'Lina M', detail: 'Diklat', color: 'text-blue-500' }
-            ];
-            itemsHtml = renderInfoList(dummy);
-        }
-
-        listEl.innerHTML = itemsHtml;
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-
-        // Trigger animation
-        setTimeout(() => {
-            const panel = modal.querySelector('.relative.bg-white');
-            panel.classList.remove('scale-95', 'opacity-0');
-            panel.classList.add('scale-100', 'opacity-100');
-        }, 10);
-    }
-
-    function renderInfoList(items) {
-        return items.map(item => `
-        <div class="flex items-center justify-between py-4 border-b border-gray-100/80 last:border-0">
-            <span class="text-[15px] text-gray-800">${item.name}</span>
-            <span class="text-sm ${item.color}">${item.detail}</span>
-        </div>
-    `).join('');
-    }
-
-    function closeInfoModal() {
-        const modal = document.getElementById('modalInfoPegawai');
-        const panel = modal.querySelector('.relative.bg-white');
-
-        panel.classList.remove('scale-100', 'opacity-100');
-        panel.classList.add('scale-95', 'opacity-0');
-
-        setTimeout(() => {
-            modal.classList.remove('flex');
-            modal.classList.add('hidden');
-        }, 300);
-    }
 </script>

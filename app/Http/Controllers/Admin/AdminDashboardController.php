@@ -15,12 +15,11 @@ class AdminDashboardController extends Controller
 {
     public function index(): View
     {
-        $today = Carbon::today()->toDateString();
+        $today = Carbon::today('Asia/Makassar')->toDateString();
         $user = auth()->user();
         $isKabid = $user ? $user->isKabid() : false;
         $kabidBidang = $isKabid ? $user->bidang : null;
 
-        // Base queries scoped by Bidang jika login sebagai Kabid
         $pegawaiQuery = Pegawai::query();
         $presensiQuery = Presensi::query();
         $izinQuery = PengajuanIzin::query();
@@ -28,22 +27,22 @@ class AdminDashboardController extends Controller
 
         if ($isKabid) {
             $pegawaiQuery->where('bidang', $kabidBidang);
-            $presensiQuery->whereHas('pegawai', fn($q) => $q->where('bidang', $kabidBidang));
-            $izinQuery->whereHas('pegawai', fn($q) => $q->where('bidang', $kabidBidang));
-            $kegiatanQuery->whereHas('pegawai', fn($q) => $q->where('bidang', $kabidBidang));
+            $presensiQuery->whereHas('pegawai', fn ($q) => $q->where('bidang', $kabidBidang));
+            $izinQuery->whereHas('pegawai', fn ($q) => $q->where('bidang', $kabidBidang));
+            $kegiatanQuery->whereHas('pegawai', fn ($q) => $q->where('bidang', $kabidBidang));
         }
 
-        $totalPegawai = (clone $pegawaiQuery)->count();
-        $hadirHariIni = (clone $presensiQuery)->where('tanggal', $today)->whereIn('status', ['Hadir', 'Terlambat'])->count();
-        $izinSakitCuti = (clone $presensiQuery)->where('tanggal', $today)->whereIn('status', ['Izin', 'Cuti', 'Sakit'])->count();
-        $dinasLuar = (clone $presensiQuery)->where('tanggal', $today)->where('status', 'Dinas Luar')->count();
+        $totalPegawai = (clone $pegawaiQuery)->where('status', 'Aktif')->count();
+        $hadirHariIni = (clone $presensiQuery)->whereDate('tanggal', $today)->whereIn('status', ['Hadir', 'Terlambat', 'WFH'])->count();
+        $izinSakitCuti = (clone $presensiQuery)->whereDate('tanggal', $today)->whereIn('status', ['Izin', 'Cuti', 'Sakit'])->count();
+        $dinasLuar = (clone $presensiQuery)->whereDate('tanggal', $today)->where('status', 'Dinas Luar')->count();
 
         $pendingPengajuanCount = (clone $izinQuery)->where('status', 'Menunggu Review')->count();
         $pendingKegiatanCount = (clone $kegiatanQuery)->where('status_verifikasi', 'Menunggu Review')->count();
         $pendingTugasLapanganCount = (clone $kegiatanQuery)->where('status_verifikasi', 'Menunggu Review')->where('is_tugas_lapangan', true)->count();
 
         $kehadiranHariIni = (clone $presensiQuery)->with('pegawai')
-            ->where('tanggal', $today)
+            ->whereDate('tanggal', $today)
             ->latest()
             ->take(10)
             ->get();

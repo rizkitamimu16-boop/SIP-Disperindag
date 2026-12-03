@@ -4,27 +4,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Sistem Informasi Absensi & Kinerja DISPERDAGIN')</title>
 
     <!-- Tailwind CSS (Build Lokal) -->
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ file_exists(public_path('css/app.css')) ? filemtime(public_path('css/app.css')) : 1 }}">
 
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
-        rel="stylesheet">
+    <!-- Chart.js Library Lokal untuk Visualisasi Kinerja & Presensi -->
+    <script src="{{ asset('js/chart.min.js') }}?v={{ file_exists(public_path('js/chart.min.js')) ? filemtime(public_path('js/chart.min.js')) : 1 }}"></script>
+    <script>if (typeof Chart !== 'undefined' && Chart.defaults && Chart.defaults.font) { Chart.defaults.font.family = "'Inter', sans-serif"; }</script>
 
-    <!-- Chart.js Library untuk Visualisasi Kinerja & Presensi -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-    <!-- SweetAlert2 untuk Notifikasi -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- SweetAlert2 Lokal untuk Notifikasi -->
+    <script src="{{ asset('js/sweetalert2.all.min.js') }}?v={{ file_exists(public_path('js/sweetalert2.all.min.js')) ? filemtime(public_path('js/sweetalert2.all.min.js')) : 1 }}"></script>
 
     @stack('styles')
 </head>
 
-<body class="bg-[#F8FAFC] text-gray-900 min-h-screen flex flex-col">
+<body class="bg-sip-canvas text-sip-ink min-h-screen flex flex-col">
 
     <!-- Mobile Backdrop Overlay -->
     <div id="sidebarOverlay" class="fixed inset-0 bg-slate-900/50 z-40 hidden lg:hidden transition-opacity"></div>
@@ -50,28 +46,41 @@
     <script src="{{ asset('js/table-sorter.js') }}?v={{ file_exists(public_path('js/table-sorter.js')) ? filemtime(public_path('js/table-sorter.js')) : time() }}"></script>
     @stack('scripts')
 
-    @if(session('success'))
+    @if(session('success') || session('error') || $errors->any())
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            Swal.fire({
-                icon: 'success',
-                title: 'Berhasil',
-                text: {!! json_encode(session('success')) !!},
-                confirmButtonColor: '#0D2240',
-            });
-        });
-    </script>
-    @endif
+            const successMsg = {!! json_encode(session('success'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
+            const errorMsg = {!! json_encode(session('error') ?? ($errors->any() ? $errors->first() : null), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
 
-    @if(session('error') || $errors->any())
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Perhatian',
-                text: {!! json_encode(session('error') ?? $errors->first()) !!},
-                confirmButtonColor: '#0D2240',
-            });
+            if (successMsg && errorMsg) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Berhasil',
+                    text: successMsg,
+                    confirmButtonColor: '#2962FF',
+                }).then(function() {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Perhatian',
+                        text: errorMsg,
+                        confirmButtonColor: '#2962FF',
+                    });
+                });
+            } else if (successMsg) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Berhasil',
+                    text: successMsg,
+                    confirmButtonColor: '#2962FF',
+                });
+            } else if (errorMsg) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Perhatian',
+                    text: errorMsg,
+                    confirmButtonColor: '#2962FF',
+                });
+            }
         });
     </script>
     @endif

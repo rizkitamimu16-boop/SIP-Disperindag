@@ -1,19 +1,20 @@
 <x-mail::message>
 # Halo {{ $user->nama }},
 
-Akun Anda untuk **Aplikasi Disperindag** telah berhasil dibuat oleh Administrator.
+Akun Anda untuk **SIP-PERFORMA Disperindag Kota Gorontalo** telah dibuat oleh Administrator.
 
-Berikut adalah informasi login sementara Anda:
+Berikut adalah informasi akun Anda:
 - **Username:** {{ $user->username }}
 - **Email:** {{ $user->email }}
-- **Password:** {{ $password }}
 
-Silakan login menggunakan Username atau Email Anda, dan **kami sangat menyarankan Anda untuk segera mengubah password** di menu Profil Anda.
+Demi keamanan, sistem tidak mengirimkan kata sandi melalui email. Silakan klik tombol di bawah ini untuk membuat kata sandi rahasia Anda sendiri (tautan berlaku selama 24 jam dan hanya dapat digunakan satu kali):
 
-<x-mail::button :url="url('/login')">
-Login Sekarang
+<x-mail::button :url="$setupUrl">
+Atur Kata Sandi Saya
 </x-mail::button>
 
+Jika Anda tidak merasa mengajukan akun ini, silakan abaikan email ini atau hubungi Administrator Kepegawaian.
+
 Terima kasih,<br>
-Admin Disperindag
+Admin Disperindag Kota Gorontalo
 </x-mail::message>

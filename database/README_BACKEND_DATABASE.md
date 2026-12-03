@@ -1,6 +1,7 @@
 # [BACKEND] DIREKTORI DATABASE & MIGRASI
 
-Folder ini adalah **BACK-END DATABASE SCHEMA AREA**:
-Berisi struktur pembentuk database MySQL Laragon:
-- `migrations/` : Berkas migrasi pembuatan 9 tabel domain Bahasa Indonesia (`pengguna`, `pegawai`, `presensi`, `laporan_kegiatan`, `pengajuan_izin`, `skor_kinerja`, `catatan_alpha`, `surat_peringatan`, `pengaturan_kantor`) serta tabel infrastruktur Laravel (`sessions`, `cache`, `jobs`).
-- `seeders/` : Berkas `DatabaseSeeder.php` yang mengisi data awal: Akun Administrator, data instansi Disperindag Kota Gorontalo, dan sampel pegawai pada 4 Bidang Resmi (*Perindustrian*, *Perdagangan*, *Sekretariat*, *Perlindungan Konsumen*).
+Folder ini berisi struktur pembentuk database MySQL (`InnoDB`, `utf8mb4_unicode_ci`) untuk aplikasi **SIP-PERFORMA**:
+- `migrations/` (`21` berkas migrasi) :
+  - Tabel domain: `pengguna`, `pegawai`, `presensi`, `riwayat_jadwal_pegawai`, `pengajuan_izin`, `laporan_kegiatan`, `approval_logs`, `skor_kinerja`, `catatan_alpha`, `surat_peringatan`, `riwayat_reset_sp`, `hari_libur`, `pengaturan_kantor`.
+  - Tabel infrastruktur Laravel: `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, `password_reset_tokens`, `notifications`.
+- `seeders/` : `DatabaseSeeder.php` (data awal pengaturan instansi Disperindag Kota Gorontalo, Super Admin, Admin Global, 4 Kabid, dan sampel pegawai) serta seeder pendukung.

@@ -1,19 +1,16 @@
 <x-mail::message>
 # Halo {{ $user->nama }},
 
-Administrator baru saja mereset kata sandi Anda untuk **Aplikasi Disperindag**.
+Administrator telah melakukan permintaan pengaturan ulang kata sandi untuk akun **SIP-PERFORMA Disperindag** Anda (**Username:** {{ $user->username }}).
 
-Berikut adalah informasi login Anda yang baru:
-- **Username:** {{ $user->username }}
-- **Email:** {{ $user->email }}
-- **Password Baru:** {{ $password }}
+Kata sandi lama Anda telah dinonaktifkan. Silakan atur kata sandi baru melalui tautan satu kali berikut (berlaku selama 60 menit):
 
-**PENTING:** Demi keamanan, kami sangat menyarankan Anda untuk segera login dan mengganti password *default* ini dengan password rahasia Anda sendiri.
-
-<x-mail::button :url="url('/login')">
-Login Sekarang
+<x-mail::button :url="$resetUrl">
+Buat Kata Sandi Baru
 </x-mail::button>
 
+Jika Anda tidak meminta pengaturan ulang kata sandi ini, segera hubungi Administrator Kepegawaian.
+
 Terima kasih,<br>
-Admin Disperindag
+Admin Disperindag Kota Gorontalo
 </x-mail::message>

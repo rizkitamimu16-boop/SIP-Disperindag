@@ -24,7 +24,7 @@ class PegawaiPengajuanTest extends TestCase
 
     public function test_pegawai_can_submit_pengajuan()
     {
-        Storage::fake('public');
+        Storage::fake('local');
         
         $user = User::where('peran', 'pegawai')->first();
         $this->actingAs($user);
@@ -45,7 +45,7 @@ class PegawaiPengajuanTest extends TestCase
         $this->assertTrue(PengajuanIzin::where('jenis', 'Cuti')->where('status', 'Menunggu Review')->exists());
 
         $pengajuan = PengajuanIzin::where('alasan', 'Acara Keluarga')->first();
-        Storage::disk('public')->assertExists($pengajuan->dokumen);
+        Storage::disk('local')->assertExists($pengajuan->dokumen);
     }
 
     public function test_admin_can_approve_pengajuan_and_create_presensi()

@@ -92,39 +92,54 @@ class SuratPeringatanTest extends TestCase
         $this->assertEmpty($sp->nomor_surat);
     }
 
-    public function test_threshold_6_and_9_alpha_creates_sp2_and_sp3()
+    public function test_cycle_violations_trigger_sp1_without_lifetime_auto_sp2_sp3_escalation()
     {
-        // Buat 6 catatan Alpha
-        for ($i = 1; $i <= 6; $i++) {
+        // Pelanggaran 1 -> Peringatan 1
+        Presensi::create([
+            'pegawai_id' => $this->pegawai->id,
+            'tanggal'    => '2026-09-01',
+            'status'     => 'Alpha',
+        ]);
+        SuratPeringatan::syncDraftSpForPegawai($this->pegawai);
+        $this->assertEquals('Peringatan 1', SuratPeringatan::getCycleSummary($this->pegawai)['tahap_peringatan']);
+        $this->assertDatabaseCount('surat_peringatan', 0);
+
+        // Pelanggaran 2 -> Peringatan 2
+        Presensi::create([
+            'pegawai_id' => $this->pegawai->id,
+            'tanggal'    => '2026-09-02',
+            'status'     => 'Alpha',
+        ]);
+        SuratPeringatan::syncDraftSpForPegawai($this->pegawai);
+        $this->assertEquals('Peringatan 2', SuratPeringatan::getCycleSummary($this->pegawai)['tahap_peringatan']);
+        $this->assertDatabaseCount('surat_peringatan', 0);
+
+        // Pelanggaran 3 -> Memicu Draft SP-1
+        Presensi::create([
+            'pegawai_id' => $this->pegawai->id,
+            'tanggal'    => '2026-09-03',
+            'status'     => 'Alpha',
+        ]);
+        SuratPeringatan::syncDraftSpForPegawai($this->pegawai);
+        $this->assertDatabaseHas('surat_peringatan', [
+            'pegawai_id'   => $this->pegawai->id,
+            'tingkat_sp'   => 'SP-1',
+            'jumlah_alpha' => 3,
+        ]);
+
+        // Tambah pelanggaran hingga 9 hari -> TIDAK BOLEH auto-eskalasi menjadi SP-2 atau SP-3
+        for ($i = 4; $i <= 9; $i++) {
             Presensi::create([
                 'pegawai_id' => $this->pegawai->id,
-                'tanggal'    => sprintf("2026-09-%02d", $i),
+                'tanggal'    => sprintf('2026-09-%02d', $i),
                 'status'     => 'Alpha',
             ]);
         }
 
         SuratPeringatan::syncDraftSpForPegawai($this->pegawai);
-        $this->assertDatabaseHas('surat_peringatan', [
-            'pegawai_id'   => $this->pegawai->id,
-            'tingkat_sp'   => 'SP-2',
-            'jumlah_alpha' => 6,
-        ]);
-
-        // Tambah 3 lagi hingga 9 Alpha
-        for ($i = 7; $i <= 9; $i++) {
-            Presensi::create([
-                'pegawai_id' => $this->pegawai->id,
-                'tanggal'    => sprintf("2026-09-%02d", $i),
-                'status'     => 'Alpha',
-            ]);
-        }
-
-        SuratPeringatan::syncDraftSpForPegawai($this->pegawai);
-        $this->assertDatabaseHas('surat_peringatan', [
-            'pegawai_id'   => $this->pegawai->id,
-            'tingkat_sp'   => 'SP-3',
-            'jumlah_alpha' => 9,
-        ]);
+        $this->assertDatabaseMissing('surat_peringatan', ['pegawai_id' => $this->pegawai->id, 'tingkat_sp' => 'SP-2']);
+        $this->assertDatabaseMissing('surat_peringatan', ['pegawai_id' => $this->pegawai->id, 'tingkat_sp' => 'SP-3']);
+        $this->assertDatabaseHas('surat_peringatan', ['pegawai_id' => $this->pegawai->id, 'tingkat_sp' => 'SP-1']);
     }
 
     public function test_draft_sp_is_not_visible_to_pegawai_until_published()
@@ -213,9 +228,116 @@ class SuratPeringatanTest extends TestCase
 
         $response = $this->actingAs($this->adminUser)
             ->post(route('admin.surat-peringatan.terbitkan', $draftSp->id), [
-                'nomor_surat' => '',
+                'nomor_surat' => '   ',
             ]);
 
         $response->assertSessionHasErrors('nomor_surat');
+        $this->assertEmpty($draftSp->fresh()->nomor_surat);
+    }
+
+    public function test_admin_cannot_publish_sp_with_duplicate_nomor_surat_and_ui_is_manual()
+    {
+        $issuedSp = SuratPeringatan::create([
+            'pegawai_id'     => $this->pegawai->id,
+            'tingkat_sp'     => 'SP-1',
+            'jumlah_alpha'   => 3,
+            'nomor_surat'    => '800/015/DISPERINDAG/2026',
+            'tanggal_terbit' => '2026-09-03',
+            'status'         => 'Aktif',
+        ]);
+
+        $secondPegawai = Pegawai::create([
+            'nip'     => '199102022025011002',
+            'nama'    => 'Pegawai Kedua SP',
+            'jabatan' => 'Staf',
+            'bidang'  => 'Perdagangan',
+            'status'  => 'Aktif',
+        ]);
+
+        $draftSp2 = SuratPeringatan::create([
+            'pegawai_id'     => $secondPegawai->id,
+            'tingkat_sp'     => 'SP-1',
+            'jumlah_alpha'   => 3,
+            'nomor_surat'    => '',
+            'tanggal_terbit' => '2026-09-04',
+            'status'         => 'Aktif',
+        ]);
+
+        $dupRes = $this->actingAs($this->adminUser)
+            ->post(route('admin.surat-peringatan.terbitkan', $draftSp2->id), [
+                'nomor_surat' => ' 800/015/DISPERINDAG/2026 ',
+            ]);
+        $dupRes->assertSessionHasErrors('nomor_surat');
+        $this->assertEmpty($draftSp2->fresh()->nomor_surat);
+
+        $this->actingAs($this->adminUser)
+            ->get(route('admin.surat-peringatan'))
+            ->assertOk()
+            ->assertDontSee('pola_nomor_sp');
+
+        $this->actingAs($this->adminUser)
+            ->get(route('admin.pengaturan-sistem', ['tab' => 'ikp-sp']))
+            ->assertOk()
+            ->assertDontSee('Format Pola Penomoran Surat SP');
+
+        $this->assertEquals('800/015/DISPERINDAG/2026', $issuedSp->fresh()->nomor_surat);
+    }
+
+    public function test_admin_can_update_kadis_and_kop_surat_settings_and_reflects_in_sp_pdf()
+    {
+        // 1. Admin memperbarui data Kepala Dinas & Kop Surat di Pengaturan
+        $response = $this->actingAs($this->adminUser)->post(route('admin.pengaturan.update'), [
+            'nama_skpd'            => 'Dinas Perdagangan & Perindustrian',
+            'nama_instansi'        => 'Pemerintah Kota Gorontalo',
+            'alamat_kantor'        => 'Jalan Ahmad Nadjamuddin Nomor 12',
+            'kode_pos'             => '96112',
+            'telepon_kantor'       => '(0435) 821-456',
+            'email_kantor'         => 'disperindag@gorontalokota.go.id',
+            'nama_kepala_dinas'    => 'HARYONO SOERONOTO, S.STP., M.SI',
+            'nip_kepala_dinas'     => '19820216 200012 1 004',
+            'jabatan_kepala_dinas' => 'Kepala Dinas',
+            'pangkat_kepala_dinas' => 'Pembina Tingkat I (IV/b)',
+            'pola_nomor_sp'        => '800/Disperdagin/{nomor}/{bulan_romawi}/{tahun}',
+            'tembusan_sp'          => "1. Yth. Kepala BKPP Kota Gorontalo\n2. Yang Bersangkutan\n3. Arsip",
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('pengaturan_kantor', [
+            'nama_kepala_dinas'    => 'HARYONO SOERONOTO, S.STP., M.SI',
+            'nip_kepala_dinas'     => '19820216 200012 1 004',
+            'jabatan_kepala_dinas' => 'Kepala Dinas',
+        ]);
+
+        // 2. Terbitkan SP
+        $sp = SuratPeringatan::create([
+            'pegawai_id'     => $this->pegawai->id,
+            'tingkat_sp'     => 'SP-2',
+            'jumlah_alpha'   => 6,
+            'nomor_surat'    => '800/Disperdagin/325/X/2026',
+            'tanggal_terbit' => '2026-10-26',
+            'status'         => 'Aktif',
+        ]);
+
+        // 3. Admin mendownload PDF SP
+        $pdfResponse = $this->actingAs($this->adminUser)
+            ->get(route('admin.surat-peringatan.pdf', $sp->id));
+
+        $pdfResponse->assertStatus(200);
+        $this->assertStringContainsString('application/pdf', $pdfResponse->headers->get('content-type'));
+
+        // 4. Verifikasi render view HTML template SP
+        $settings = PengaturanKantor::getPengaturan();
+        $html = view('admin.exports.cetak-sp-pdf', ['sp' => $sp, 'settings' => $settings])->render();
+
+        $this->assertStringContainsString('PEMERINTAH KOTA GORONTALO', $html);
+        $this->assertStringContainsString('DINAS PERDAGANGAN', $html);
+        $this->assertStringContainsString('SURAT TEGURAN', $html);
+        $this->assertStringContainsString('800/Disperdagin/325/X/2026', $html);
+        $this->assertStringContainsString('HARYONO SOERONOTO, S.STP., M.SI', $html);
+        $this->assertStringContainsString('19820216 200012 1 004', $html);
+        $this->assertStringContainsString('Budi Pegawai', $html);
+        $this->assertStringContainsString('teguran tertulis kedua', $html);
+        $this->assertStringContainsString('Peraturan Pemerintah nomor 94 tahun 2021', $html);
+        $this->assertStringContainsString('Kepala BKPP Kota Gorontalo', $html);
     }
 }

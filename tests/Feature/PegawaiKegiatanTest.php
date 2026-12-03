@@ -23,7 +23,7 @@ class PegawaiKegiatanTest extends TestCase
 
     public function test_pegawai_can_submit_kegiatan()
     {
-        Storage::fake('public');
+        Storage::fake('local');
         
         $user = User::where('peran', 'pegawai')->first();
         $this->actingAs($user);
@@ -55,7 +55,7 @@ class PegawaiKegiatanTest extends TestCase
         ]);
 
         $kegiatan = LaporanKegiatan::where('nama_kegiatan', 'Kegiatan Test')->first();
-        Storage::disk('public')->assertExists($kegiatan->foto);
+        Storage::disk('local')->assertExists($kegiatan->foto);
     }
 
     public function test_admin_can_verify_kegiatan()
